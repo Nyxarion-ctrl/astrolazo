@@ -3,7 +3,7 @@ import { rgba, mix } from './color.js';
 import { sprite, plates, glowDot, edgeOf, canvas, TAU } from './paint.js';
 import { artOf, paintPart } from './shipart.js';
 import { rockSheet, hunterArt, cutterArt, titanArt, iceArt, riftArt, ROCK } from './enemyart.js';
-import { CLASSES, SPECIAL, sunKit, emblem, flare } from './starart.js';
+import { dormant, SPECIAL, sunKit, emblem, flare } from './starart.js';
 
 const BOX = 78;
 export function shipKit(ship, S) {
@@ -57,7 +57,7 @@ export function worldKit(sky, S) {
     rocks: [1, 2, 3, 4].map((n) => rockSheet(R, sky, n)), hunter: hunterArt(S, sky), cutter: cutterArt(S, sky), titan: titanArt(S, sky), ice: iceArt(),
     special: Object.fromEntries(Object.entries(SPECIAL).map(([n, k], i) => [n, { sun: sunKit(S, k, 20 + i), mark: emblem(n, S), glow: glowDot(32, k[2]) }])),
     rift: { drift: riftArt(sky.drift), hunter: riftArt(sky.hunter), cutter: riftArt(sky.cutter), titan: riftArt(sky.cutter) },
-    suns: CLASSES.map((k, i) => sunKit(S, k, i + 1)), litSun: sunKit(S, [mix(sky.lit, '#1a0a06', 0.72), mix(sky.lit, '#a03a10', 0.35), sky.lit, mix(sky.lit, '#ffffff', 0.5), '#ffffff'], 9), flare: flare(sky.lit),
+    suns: dormant(sky.lit).map((k, i) => sunKit(S, k, i + 1)), litSun: sunKit(S, [mix(sky.lit, '#1a0a06', 0.72), mix(sky.lit, '#a03a10', 0.35), sky.lit, mix(sky.lit, '#ffffff', 0.5), '#ffffff'], 9), flare: flare(sky.lit),
     glow: { lit: glowDot(32, sky.lit), hot: glowDot(32, sky.cutter), hunter: glowDot(32, sky.hunter), frost: glowDot(32, SPECIAL.frost[2]), nova: glowDot(32, SPECIAL.nova[2]), ink: glowDot(32, '#cfe0ff') },
     shard: [0, 1, 2, 3].map((i) => sprite(12, S, (c) => { c.rotate(i * 1.3); const g = c.createLinearGradient(-4, -4, 4, 4); g.addColorStop(0, mix(sky.drift, '#ffffff', 0.35)); g.addColorStop(1, mix(sky.drift, '#000000', 0.7)); c.fillStyle = g; c.beginPath(); c.moveTo(-4, -1 - i % 2); c.lineTo(0, -3.500); c.lineTo(4, -0.5); c.lineTo(1.5, 3); c.lineTo(-3, 2.200); c.closePath(); c.fill(); })),
     streak: sprite(40, 2, (c) => { const g = c.createLinearGradient(-20, 0, 18, 0); g.addColorStop(0, rgba(sky.lit, 0)); g.addColorStop(0.8, rgba(sky.lit, 0.9)); g.addColorStop(1, '#ffffff'); c.fillStyle = g; c.beginPath(); c.moveTo(-20, 0); c.lineTo(16, -1.5); c.lineTo(20, 0); c.lineTo(16, 1.5); c.fill(); }),

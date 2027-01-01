@@ -15,6 +15,7 @@ import { shake, pluck, drawUnder, drawOver, setFx, emit1 } from './fx.js';
 const TAU = Math.PI * 2, O = B.ship.orbit, ZOOM = 1.5, SHIP = 1.3;
 let cv, bg, wd, nr, c, sky, ship, rich, k = 1, ox = 0, oy = 0, dpr = 1, cap = 2, rot = false, built = 0, bgKey = '', wKit = null, wSky = '', sKit = null, sShip = '';
 let foeT = 0, gunA = 0, sightA = 0, sightX = 0, sightY = 0, trail = [], slowT = 0, lens = 1, bank = 0, thrust = 0, g0 = null, px = 1e9, py = 1e9, seen = new WeakMap(), now = 0;
+const looks = new WeakMap(); // hacia dónde mira cada titán (solo dibujo)
 export const isRich = () => rich;
 export const currentKit = () => sKit;
 export function initRenderer(canvas, back, world, near) {
@@ -90,11 +91,20 @@ function drawTrail(s) {
   c.globalAlpha = 1;
 }
 function drawTitan(e, z) {
-  const T = wKit.titan, s = g0.ship; c.save(); c.translate(e.x, e.y); c.scale(z, z);
-  c.save(); c.translate(0, 5); c.rotate(foeT * 0.35); c.drawImage(T.edge, -52, -52, 104, 104); c.restore();
-  c.save(); c.rotate(foeT * 0.35); const q = 1 + 0.03 * Math.sin(foeT * 2.4); c.scale(q, q); c.drawImage(T.shell, -52, -52, 104, 104); c.restore();
-  c.save(); c.rotate(-foeT * 0.5); c.drawImage(T.core, -28, -28, 56, 56); c.restore();
-  c.save(); c.rotate(Math.atan2(s.y - e.y, s.x - e.x)); c.translate(3.5, 0); c.drawImage(T.eye, -14, -14, 28, 28); c.restore();
+  const T = wKit.titan, s = g0.ship; c.save(); c.translate(e.x, e.y); c.scale(z * 1.12, z * 1.12);
+  const A = Math.atan2(s.y - e.y, s.x - e.x), near = Math.max(0, 1 - Math.hypot(s.x - e.x, s.y - e.y) / 330), w = Math.sin(foeT * 1.9), bite = 0.1 + near * 0.35 + 0.1 * w;
+  let look = looks.get(e) ?? A, d = A - look; d = Math.atan2(Math.sin(d), Math.cos(d)); look += d * 0.06; looks.set(e, look); c.rotate(look);
+  const draw = (edge) => {
+    const q = (sp, n) => c.drawImage(sp, -n / 2, -n / 2, n, n);
+    for (let i = 0; i < 3; i++) { c.save(); c.translate(-30 - i * 12, Math.sin(foeT * 2.2 - i * 0.9) * (3 + i * 3)); c.rotate(Math.cos(foeT * 2.2 - i * 0.9) * 0.22); const z = 1 - i * 0.2; c.scale(z, z); q(edge ? T.tailEdge : T.tail, 44); c.restore(); }
+    for (const m of [-1, 1]) { c.save(); c.scale(1, m); c.translate(10, 21); c.rotate(0.12 - bite); q(edge ? T.clawEdge : T.claw, 92); c.restore(); }
+    q(edge ? T.bodyEdge : T.body, 100);
+    if (!edge) for (const m of [-1, 1]) { c.save(); c.scale(1, m); c.translate(27, 5); c.rotate(-0.12 - bite * 0.7); q(T.jaw, 40); c.restore(); }
+  };
+  c.globalCompositeOperation = 'lighter'; c.globalAlpha *= 0.3 + 0.15 * w; c.drawImage(wKit.glow.hot, -72, -72, 144, 144); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  c.save(); c.translate(Math.sin(look) * 5, Math.cos(look) * 5); draw(true); c.restore(); draw(false);
+  c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.65 + 0.35 * Math.sin(foeT * 4); c.drawImage(T.eyes, -50, -50, 100, 100); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  c.rotate(-look); if (rot) c.rotate(TAU / 4);
   // Marcas: cuántas estrellas hacen falta y cuántas llevas
   const need = titanNeed(g0), have = Math.min(need, g0.chain.length);
   for (let i = 0; i < need; i++) { const a = -TAU / 4 + (i - (need - 1) / 2) * 0.3, x = Math.cos(a) * 62, y = Math.sin(a) * 62; c.beginPath(); c.arc(x, y, 5, 0, TAU); c.fillStyle = i < have ? sky.lit : 'rgba(5,8,20,.85)'; c.fill(); c.strokeStyle = i < have ? '#ffffff' : sky.dim; c.lineWidth = 1.5; c.stroke(); }
@@ -108,6 +118,8 @@ function drawFoe(e, z = 1) {
     const s = g0.ship, near = Math.max(0, 1 - Math.hypot(s.x - e.x, s.y - e.y) / 260), H = wKit.hunter, f = Math.sin(foeT * 11 + e.id); c.rotate(Math.atan2(e.vy, e.vx));
     c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.7 + 0.3 * f; c.drawImage(wKit.glow.hunter, -44, -13, 34, 26); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     const A = Math.atan2(e.vy, e.vx), ex = Math.sin(A) * 2.6, ey = Math.cos(A) * 2.6; c.save(); c.translate(ex, ey); for (const m of [-1, 1]) { c.save(); c.scale(1, m * (0.86 + 0.16 * f)); c.drawImage(H.wingEdge, -32, -32, 64, 64); c.restore(); } c.drawImage(H.bodyEdge, -32, -32, 64, 64); c.restore();
+    // Contraluz: un filo claro que lo despega de cualquier fondo
+    c.save(); c.translate(-ex * 0.55, -ey * 0.55); for (const m of [-1, 1]) { c.save(); c.scale(1.04, m * (0.88 + 0.16 * f)); c.drawImage(H.wingRim, -32, -32, 64, 64); c.restore(); } c.scale(1.05, 1.1); c.drawImage(H.bodyRim, -32, -32, 64, 64); c.restore();
     for (const m of [-1, 1]) { c.save(); c.scale(1, m); c.save(); c.scale(1, 0.86 + 0.16 * f); c.drawImage(H.wing, -32, -32, 64, 64); c.restore(); c.translate(15, 3); c.rotate(-0.1 + near * (0.3 + 0.25 * Math.sin(foeT * 16 + e.id))); c.drawImage(H.jaw, -20, -20, 40, 40); c.restore(); }
     c.drawImage(H.body, -32, -32, 64, 64);
   } else {
@@ -151,7 +163,7 @@ function drawStars(g, menu, show) {
     if (st.fuse > 0) { // alcance de la explosión y mecha
       const u = st.fuse / B.special.fuse, col = '#d070ff'; c.globalAlpha = 0.1 + 0.12 * (1 - u); c.fillStyle = col; c.beginPath(); c.arc(0, 0, B.special.blast, 0, TAU); c.fill(); c.globalAlpha = 0.9; c.strokeStyle = col; c.lineWidth = 2; c.setLineDash([6, 8]); c.stroke(); c.setLineDash([]); c.lineWidth = 5; c.beginPath(); c.arc(0, 0, 34, -TAU / 4, -TAU / 4 + TAU * u); c.stroke(); c.globalAlpha = 1;
     }
-    drawSun(c, sp ? sp.sun : lit ? wKit.litSun : wKit.suns[st.id % 4], now + st.id * 1.7, sp ? z * hot * (lit ? 1 : 1.3) : z, !rich && !lit && !sp);
+    drawSun(c, sp ? sp.sun : lit ? wKit.litSun : wKit.suns[st.id % wKit.suns.length], now + st.id * 1.7, sp ? z * hot * (lit ? 1 : 1.3) : z, !rich && !lit && !sp);
     if (sp) c.drawImage(sp.mark, -17 * z * hot * 1.15, -17 * z * hot * 1.15, 34 * z * hot * 1.15, 34 * z * hot * 1.15);
     if (lit && !sp) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = a * (0.6 + 0.25 * Math.sin(now * 3 + st.id)); const q = wKit.flare.size * z * (0.72 + 0.06 * Math.sin(now * 2.1 + st.id)); c.drawImage(wKit.flare, -q / 2, -q / 2, q, q); }
     c.restore();

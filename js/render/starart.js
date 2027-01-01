@@ -1,6 +1,6 @@
 // Soles ilustrados: disco por tonos, remolinos de plasma y dos coronas de llamas que giran
 // en sentidos opuestos. Son capas planas; el movimiento entre ellas da la profundidad.
-import { rgba, mix } from './color.js';
+import { rgba, mix, hue } from './color.js';
 import { sprite, TAU } from './paint.js';
 // [contorno, borde, superficie, claro, núcleo]
 export const CLASSES = [
@@ -9,6 +9,11 @@ export const CLASSES = [
   ['#5a0c10', '#c2321c', '#f2683a', '#ffa46a', '#ffe9cf'],  // roja
   ['#3a4a7c', '#8b9fd6', '#cfdcff', '#eef3ff', '#ffffff'],  // blanca
 ];
+// Estrellas sin encender: tonos apagados, y nunca del mismo color que las encendidas de ese cielo.
+export function dormant(lit) {
+  const [L] = hue(lit), far = (k) => { const [h, s] = hue(k[2]), d = Math.abs(h - L) % 360; return s < 0.3 || Math.min(d, 360 - d) > 42; };
+  return CLASSES.filter(far).map((k) => [mix(k[0], '#05070f', 0.25), mix(k[1], '#10142a', 0.38), mix(k[2], '#1a2040', 0.3), mix(k[3], '#2a3050', 0.24), mix(k[4], k[2], 0.35)]);
+}
 const seeded = (s) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 function flames(c, col, r, n, len, lean, seed) {
   const q = seeded(seed); c.beginPath();
