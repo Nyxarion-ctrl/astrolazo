@@ -1,0 +1,1 @@
+{ "name": "astrolazo", "private": true, "type": "module", "scripts": { "test": "node tools/test.mjs", "bot": "node tools/bot.mjs" } }
