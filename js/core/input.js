@@ -12,7 +12,7 @@ export function initInput(el, { down, up }) {
   addEventListener('pointercancel', end);
   const isKey = (e) => e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowUp';
   addEventListener('keydown', (e) => {
-    if (!isKey(e) || e.target.closest?.('button')) return;
+    if (!isKey(e) || e.target.closest?.('button,input')) return;
     e.preventDefault(); if (e.repeat || key) return; key = true; id = null; down();
   });
   addEventListener('keyup', (e) => { if (isKey(e) && key) { key = false; up(); } });

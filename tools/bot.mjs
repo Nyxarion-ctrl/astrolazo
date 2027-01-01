@@ -67,7 +67,7 @@ function avoidable(snap, sec, r) {
   return false;
 }
 function play(name, opt, seed, audit) {
-  const r = rng(seed * 7919 + 3), g = newGame({ ...size, seed }), p = PLAYERS[name](r, opt), snaps = [];
+  const r = rng(seed * 7919 + 3), g = newGame({ ...size, seed, ease: !!process.env.EASE }), p = PLAYERS[name](r, opt), snaps = [];
   let frame = 0, lives = g.lives, idle = 0, maxIdle = 0; const bad = [];
   while (!g.over && g.t < MAXT) {
     if (audit && frame % 12 === 0) { snaps.push(clone(g)); if (snaps.length > 24) snaps.shift(); }
@@ -84,6 +84,6 @@ for (const [n, o, label] of cases) {
   const R = []; for (let i = 1; i <= N; i++) R.push(play(n, o, i * 101, n === 'plan'));
   const T = R.map((x) => x.g.t), S = R.map((x) => x.g.score); R.forEach((x) => { hits += x.bad.length; unavoid += x.bad.filter((b) => !b).length; });
   const sum = (k) => R.reduce((a, x) => a + x.g[k], 0);
-  console.log((label || n).padEnd(24), `tiempo med ${med(T).toFixed(0)}s (${Math.min(...T).toFixed(0)}-${Math.max(...T).toFixed(0)})`, `· puntos med ${med(S)}`, `· figuras/partida ${(sum('closes') / N).toFixed(1)} (vacías ${(100 * sum('empties') / Math.max(1, sum('closes'))).toFixed(0)}%)`, `· atrapados/figura ${(sum('kills') / Math.max(1, sum('closes'))).toFixed(2)}`, `· mayor ${Math.max(...R.map((x) => x.g.big))}`, `· cortes ${(sum('cuts') / N).toFixed(1)}`, `· vuelo máx sin engancharse ${Math.max(...R.map((x) => x.maxIdle)).toFixed(1)}s`);
+  console.log((label || n).padEnd(24), `tiempo med ${med(T).toFixed(0)}s (${Math.min(...T).toFixed(0)}-${Math.max(...T).toFixed(0)})`, `· puntos med ${med(S)}`, `· figuras/partida ${(sum('closes') / N).toFixed(1)} (vacías ${(100 * sum('empties') / Math.max(1, sum('closes'))).toFixed(0)}%)`, `· atrapados/figura ${(sum('kills') / Math.max(1, sum('closes'))).toFixed(2)}`, `· mayor ${Math.max(...R.map((x) => x.g.big))}`, `· cortes ${(sum('cuts') / N).toFixed(1)}`, `· titanes ${(R.reduce((a, x) => a + x.g.caps.titan, 0) / N).toFixed(2)} · vuelo máx sin engancharse ${Math.max(...R.map((x) => x.maxIdle)).toFixed(1)}s`);
 }
 console.log(`golpes revisados ${hits} · sin salida (mirando ${LOOK} s atrás) ${unavoid}`, why);

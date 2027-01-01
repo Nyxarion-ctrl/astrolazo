@@ -1,6 +1,6 @@
 // Contexto y buses de audio: música y efectos por separado, con eco compartido.
 let ac = null, master, music, sfx, wet, tone;
-let mode = 2, held = false; // 2 todo · 1 solo efectos · 0 silencio
+let vm = 1, vs = 1, mode = 2, held = false; // 2 todo · 1 solo efectos · 0 silencio
 export const ctx = () => ac;
 export const bus = () => ({ music, sfx, wet });
 export function unlock() {
@@ -23,8 +23,9 @@ function apply() {
   if (!ac) return;
   const t = ac.currentTime;
   master.gain.setTargetAtTime(mode && !held ? 0.7 : 0, t, 0.06);
-  music.gain.setTargetAtTime(mode === 2 ? 0.55 : 0, t, 0.15); wet.gain.setTargetAtTime(mode === 2 ? 0.35 : 0, t, 0.1);
+  music.gain.setTargetAtTime(mode === 2 ? 0.55 * vm : 0, t, 0.15); sfx.gain.setTargetAtTime(0.8 * vs, t, 0.05); wet.gain.setTargetAtTime(mode === 2 ? 0.35 : 0, t, 0.1);
 }
+export function setVolumes(m, s) { vm = m; vs = s; apply(); }
 export function setMode(m) { mode = m; apply(); }
 export function hold(v) { held = v; apply(); }
 // En pausa y al terminar, la música sigue pero apagada, como detrás de una puerta.

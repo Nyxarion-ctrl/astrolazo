@@ -1,5 +1,5 @@
 // Interfaz en HTML sobre el canvas. No conoce la simulación: recibe datos y avisa de clics.
-import { t, lang } from '../core/i18n.js';
+import { t, lang, LANGS } from '../core/i18n.js';
 import { save } from '../core/storage.js';
 import { B } from '../config/balance.js';
 import { SHIPS, shipOf } from '../config/ships.js';
@@ -18,12 +18,17 @@ const click = (id, f) => { $(id).onclick = (e) => { e.currentTarget.blur(); f();
 let H = null;
 
 export function initUI(h) {
-  H = h; document.documentElement.lang = lang;
+  H = h; relabel();
+  for (const [id, k] of Object.entries({ bPause: 'pause', bSound: 'sound', bGear: 'settings', nShips: 'ships', nMiss: 'missions', nDaily: 'daily', sClose: 'close', oMenu: 'menu', pMenu: 'menu', oCont: 'cont', oShare: 'share' })) click(id, h[k]);
+}
+// Textos fijos. Se llama también al cambiar de idioma.
+export function relabel() {
+  document.documentElement.lang = lang;
   for (const [id, k] of Object.entries({ oTitle: 'over', again: 'again', pTitle: 'pause', resume: 'resume', start: 'start' })) $(id).textContent = t(k);
   label('nShips', I.ship, 'hangar'); label('nDaily', I.cal, 'daily'); label('nMiss', I.list, 'missions');
   label('oMenu', I.home, 'menu'); label('pMenu', I.home, 'menu'); label('oShare', I.copy, 'share');
   $('sClose').innerHTML = I.x; $('sClose').setAttribute('aria-label', t('close')); $('bPause').setAttribute('aria-label', t('pause'));
-  for (const [id, k] of Object.entries({ bPause: 'pause', bSound: 'sound', nShips: 'ships', nMiss: 'missions', nDaily: 'daily', sClose: 'close', oMenu: 'menu', pMenu: 'menu', oCont: 'cont', oShare: 'share' })) click(id, h[k]);
+  $('bGear').innerHTML = I.gear; $('bGear').setAttribute('aria-label', t('settings')); $('bGear').title = t('settings');
 }
 export function applySky(id) {
   const s = skyOf(id), r = document.documentElement.style;
@@ -36,7 +41,7 @@ export function show(state, daily) {
   document.body.dataset.state = state;
   for (const id of ['menu', 'over', 'pause', 'sheet']) $(id).hidden = id !== state;
   const inRun = state === 'play' || state === 'pause';
-  $('bPause').hidden = !inRun; $('bPause').innerHTML = state === 'pause' ? I.play : I.pause;
+  $('bPause').hidden = !inRun; $('bGear').hidden = state !== 'menu' && state !== 'pause'; $('bPause').innerHTML = state === 'pause' ? I.play : I.pause;
   $('score').style.visibility = inRun ? '' : 'hidden'; $('lives').style.display = inRun ? '' : 'none'; $('light').style.display = inRun ? 'none' : '';
   $('light').innerHTML = I.light; $('light').append(save.light); $('light').setAttribute('aria-label', `${t('light')}: ${save.light}`);
   if (state !== 'sheet') hero = null;
@@ -83,7 +88,10 @@ export function animate(clock) {
   c.save(); c.translate(0, 34); c.scale(1, 0.26); c.strokeStyle = rgba(sky.lit, 0.55); c.lineWidth = 1.4; for (const [r, d, q] of [[92, 1, 5], [76, -1.6, 3], [52, 0.8, 8]]) { c.beginPath(); for (let i = 0; i < q; i++) { const a = clock * 0.35 * d + (i / q) * TAU; c.moveTo(Math.cos(a) * r, Math.sin(a) * r); c.arc(0, 0, r, a, a + (TAU / q) * 0.7); } c.stroke(); }
   const g = c.createRadialGradient(0, 0, 4, 0, 0, 96); g.addColorStop(0, rgba(sky.lit, 0.26)); g.addColorStop(1, rgba(sky.lit, 0)); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 96, 0, TAU); c.fill(); c.restore();
   c.fillStyle = rgba(sky.ink, 0.5); for (let i = 0; i < 14; i++) { const v = (clock * (0.5 + (i % 4) * 0.22) + i * 0.37) % 1; c.globalAlpha = Math.sin(v * Math.PI) * 0.7; c.fillRect(130 - v * 260, -58 + (i * 41) % 116, 10 + (i % 3) * 8, 0.7); } c.globalAlpha = 1;
-  c.translate(0, -4 + Math.sin(clock * 1.6) * 3); c.rotate(-0.32 + Math.sin(clock * 0.9) * 0.07); c.scale(1.95, 1.95); drawKit(c, kit, clock, 0.6 + 0.3 * Math.sin(clock * 0.8), Math.sin(clock * 0.9) * 0.8); c.restore();
+  // Objetivo de práctica: la torreta lo sigue
+  const tx = 104 * Math.cos(clock * 0.5), ty = -26 + 30 * Math.sin(clock * 0.83), aimNow = Math.atan2(ty + 4, tx) + 0.32; c.save(); c.translate(tx, ty); c.rotate(clock * 0.9); c.drawImage(kit.sight, -11, -11, 22, 22); c.restore();
+  c.globalAlpha = 0.8; for (let i = 0; i < 6; i++) { const u = 0.45 + (i + (clock * 2) % 1) * 0.08; c.save(); c.translate(tx * u, ty * u); c.rotate(Math.atan2(ty, tx)); c.drawImage(kit.mark, -2.5, -2.5, 5, 5); c.restore(); } c.globalAlpha = 1;
+  c.translate(0, -4 + Math.sin(clock * 1.6) * 3); const ang = -0.32 + Math.sin(clock * 0.9) * 0.07; c.rotate(ang); c.scale(1.85, 1.85); drawKit(c, kit, clock, 0.6 + 0.3 * Math.sin(clock * 0.8), Math.sin(clock * 0.9) * 0.8, aimNow, ang); c.restore();
 }
 function hangar() {
   const b = $('sBody'), S = SLOTS[slot]; if (!pick || !S.list.some((x) => x.id === pick)) pick = save[slot]; const x = S.of(pick), own = save.own.includes(x.id), used = save[slot] === x.id;
@@ -106,8 +114,19 @@ function hangar() {
     else { paintSky(cv, x, w, h, D(), 'hero'); const p = el('canvas', 'planet'); stage.insertBefore(p, info); paintWorld(p, x, Math.min(w, h * 1.3) * D(), 'heroW'); }
   });
 }
+const NAMES = { es: 'Español', en: 'English', pt: 'Português', ja: '日本語' };
+function settings() {
+  const b = $('sBody'), row = (k, e) => { const d = el('div', 'set'); d.append(el('span', '', t(k)), e); return d; };
+  const pick = (opts, cur, f) => { const d = el('div', 'seg'); for (const [v, n] of opts) { const x = el('button', '', n); x.type = 'button'; x.setAttribute('aria-pressed', v === cur); x.onclick = () => f(v); d.append(x); } return d; };
+  const range = (k) => { const x = el('input'); x.type = 'range'; x.min = 0; x.max = 100; x.step = 5; x.value = save[k] * 100; x.setAttribute('aria-label', t(k === 'sfx' ? 'effects' : 'music')); x.oninput = () => H.change(k, x.value / 100); return x; };
+  const yes = [[true, t('on')], [false, t('off')]];
+  b.textContent = ''; b.append(row('music', range('music')), row('effects', range('sfx')), row('vibration', pick(yes, save.buzz, (v) => H.change('buzz', v))), row('shake', pick(yes, save.shake, (v) => H.change('shake', v))), row('language', pick(LANGS.map((l) => [l, NAMES[l]]), lang, (v) => H.change('lang', v))));
+}
+let bt = 0;
+export function banner(text, kind = '') { const e = $('banner'); e.textContent = text; e.className = `${kind}`; void e.offsetWidth; e.classList.add('on'); clearTimeout(bt); bt = setTimeout(() => e.classList.remove('on'), 2100); }
 export function sheet(kind) {
-  $('sLight').innerHTML = I.light; $('sLight').append(save.light); $('sTitle').textContent = t(kind === 'ships' ? 'hangar' : 'missions');
+  $('sLight').innerHTML = I.light; $('sLight').append(save.light); $('sTitle').textContent = t(kind === 'ships' ? 'hangar' : kind); hero = null;
+  if (kind === 'settings') { settings(); return; }
   if (kind === 'ships') { hangar(); return; }
   $('sBody').innerHTML = `<ul class="miss">${save.missions.map((m) => missionRow(m)).join('')}</ul><dl class="stats">${[[t('best'), save.best], [t('big'), save.big], [t('runs'), save.runs], [t('avg'), time(save.time / Math.max(1, save.runs))]].map(([a, v]) => `<div><dt>${a}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 }

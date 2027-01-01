@@ -3,6 +3,8 @@ import { B } from '../config/balance.js';
 import { makeStars } from './stars.js';
 import { stepShip } from './ship.js';
 import { stepEnemies } from './enemies.js';
+import { stepSpecials } from './specials.js';
+import { opening, stepDirector } from './director.js';
 
 export function fieldSize(aspect, small) {
   const a = Math.max(0.46, Math.min(2.1, aspect)), area = small ? B.world.touchArea : B.world.area;
@@ -11,21 +13,22 @@ export function fieldSize(aspect, small) {
 // Tablero del reto diario: el mismo para todos. En pantallas anchas se dibuja girado 90°.
 export const DAILY_FIELD = { w: 640, h: 960 };
 
-export function newGame({ w, h, seed, top = 0 }) {
+export function newGame({ w, h, seed, top = 0, ease = false }) {
   const g = {
     w, h, top, seed: seed | 0, t: 0, hold: true, over: false, quiet: false,
     stars: [], enemies: [], chain: [], spawn: B.enemy.first,
-    ship: { x: 0, y: 0, vx: 0, vy: 0, star: 0, last: -1, a: -Math.PI / 2, rad: B.ship.orbit, dir: 1, inv: 0 },
+    ship: { x: 0, y: 0, vx: 0, vy: 0, star: 0, last: -1, a: -Math.PI / 2, rad: B.ship.orbit, dir: 1, inv: B.ship.startShield },
     lives: B.ship.lives, score: 0, kills: 0, closes: 0, empties: 0, cuts: 0, hits: 0, big: 0, maxChain: 1, eid: 0, bigPoly: null, revived: false,
-    caps: { drift: 0, hunter: 0, cutter: 0 },
+    caps: { drift: 0, hunter: 0, cutter: 0, titan: 0 },
+    ease, freeze: 0, calm: 0, nextEvent: B.director.first, lastEvent: '', nextTitan: B.director.titanFirst,
   };
   // Campo más chico, menos enemigos: la densidad percibida es la misma en celular y PC.
-  g.den = Math.pow((w * h) / B.world.area, 0.6);
-
+  g.den = Math.pow((w * h) / B.world.area, 0.6); g.room = Math.min(1, 1.12 * g.den); // y algo más lentos
   makeStars(g);
   const s0 = g.stars[0]; // la primera estrella está siempre en el centro
   g.ship.star = s0.id; g.chain = [s0.id];
   g.ship.x = s0.x; g.ship.y = s0.y - B.ship.orbit; g.ship.vx = 1;
+  opening(g);
   return g;
 }
 export function step(g, dt) {
@@ -33,6 +36,8 @@ export function step(g, dt) {
   g.t += dt;
   for (const s of g.stars) if (s.born < 1) s.born = Math.min(1, s.born + dt / B.star.relight);
   stepShip(g, dt);
+  stepSpecials(g, dt); if (g.over) return;
+  stepDirector(g);
   stepEnemies(g, dt);
 }
 

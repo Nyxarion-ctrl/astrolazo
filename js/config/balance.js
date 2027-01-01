@@ -6,7 +6,7 @@ export const B = {
     area: 921600,           // superficie del campo (igual en vertical y horizontal)
     touchArea: 560000,      // campo más chico en pantallas pequeñas: todo se ve más grande
     starGap: 175,           // distancia mínima entre estrellas
-    edge: 95,              // margen de las estrellas al borde
+    edge: 95,               // margen de las estrellas al borde
     areaPerStar: 88000,     // una estrella por cada tanto de superficie
   },
   ship: {
@@ -15,7 +15,7 @@ export const B = {
     hook: 165,              // alcance del enganche
     orbit: 72,              // radio de giro
     ease: 9,                // qué tan rápido se ajusta al radio de giro
-    lives: 3, invuln: 1.8,
+    lives: 3, invuln: 2.1, startShield: 3.5,
   },
   star: { r: 13, relight: 0.7 },
   enemy: {
@@ -29,7 +29,13 @@ export const B = {
     drift:  { r: 13, speed: 42 },
     hunter: { r: 12, speed: 52, speedMax: 92, speedRamp: 0.25, from: 12 },
     cutter: { r: 11, speed: 88, from: 22, gnaw: 1.3 },
+    titan:  { r: 30, speed: 30, need: 5, worth: 6 }, // estrellas que hacen falta y enemigos que vale
   },
+  // Primeras partidas: enemigos más espaciados y los peligrosos llegan después
+  ease: { runs: 4, every: 1.55, delay: 14, k: 0.8 },
+  director: { opening: 4, first: 30, every: 33, rain: 11, rainSpeed: 2.7, rainGap: 0.28, swarm: 7, calm: 7, calmSpeed: 0.5, titanFirst: 72, titanEvery: 65 },
+  special: { from: 16, chance: 0.34, max: 2, freeze: 2.6, fuse: 3, blast: 175, hurt: 100 },
+  heal: 5,                  // atrapar tantos de una vez devuelve una vida
   score: { base: 10 },      // puntos = base × atrapados²
   revive: { cost: 40 },     // luz para continuar una partida (una vez)
   daily: { bonus: 25, streak: 5, streakMax: 7 }, // luz del primer intento del día y extra por racha

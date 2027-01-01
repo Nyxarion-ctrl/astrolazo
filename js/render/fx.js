@@ -1,11 +1,14 @@
 // Efectos: chispas, esquirlas, ondas, implosiones y constelaciones que quedan grabadas.
 // Solo dibujo: nunca cambian la partida. Las partículas se reciclan.
 import { on } from '../core/events.js';
+import { titanNeed } from '../game/director.js';
 import { rgba } from './color.js';
 const TAU = Math.PI * 2, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const parts = [], free = [], texts = [], polys = [], waves = [], pulled = [], flashes = [];
 let sky, max = 260, meteor = null, nextMeteor = 4;
 export let shake = 0;
+let quake = true;
+export const setShake = (v) => { quake = v; };
 export let pluck = 9;           // segundos desde que se tensó el último tramo del hilo
 export function setFx(s, rich) { sky = s; max = rich ? 260 : 120; }
 // k: 'mote' punto de luz · 'streak' chispa alargada · 'shard' esquirla
@@ -19,7 +22,7 @@ function burst(x, y, n, v, g = 'lit', shards = 0) {
   for (let i = 0; i < shards; i++) emit1('shard', x, y, Math.random() * TAU, v * (0.15 + Math.random() * 0.5), 0.6 + Math.random() * 0.7, 0.5 + Math.random() * 0.8, g, 1.2);
 }
 export function initFx(getGame, t) {
-  on('close', ({ poly, got, n, pts }) => {
+  on('close', ({ poly, got, n, pts, twice, weak }) => {
     const cx = poly.reduce((a, p) => a + p.x, 0) / poly.length, cy = poly.reduce((a, p) => a + p.y, 0) / poly.length;
     if (polys.length > 2) polys.shift();
     polys.push({ poly, cx, cy, t: 0, d: n ? 3.4 : 0.4, n });
@@ -28,18 +31,21 @@ export function initFx(getGame, t) {
       const s = getGame().ship; waves.push({ x: s.x, y: s.y, r: 230, t: 0, d: 0.5, a: 0.5 }, { x: cx, y: cy, r: 80 + n * 20, t: -0.34, d: 0.6, a: 1 });
       flashes.push({ x: cx, y: cy, r: 130 + n * 18, t: -0.32, d: 0.5, n });
     }
-    texts.push({ x: cx, y: cy, s: n ? `+${pts}` : t('empty'), t: n ? -0.3 : 0, d: 1.15, size: n ? Math.min(74, 30 + n * 5) : 20, col: n ? sky.lit : sky.dim });
+    texts.push({ x: cx, y: cy, s: n ? `+${pts}${twice ? '  ×2' : ''}` : weak ? t('weak', titanNeed(getGame())) : t('empty'), t: n ? -0.3 : 0, d: 1.15, size: n ? Math.min(74, 30 + n * 5) : 20, col: n ? sky.lit : sky.dim });
     if (n > 1 && !calm) shake = Math.min(12, 2 + n * 1.3);
   });
   on('link', ({ id }) => { const s = getGame().stars[id]; pluck = 0; waves.push({ x: s.x, y: s.y, r: 62, t: 0, d: 0.5, a: 0.9 }); burst(s.x, s.y, 10, 130); });
   on('launch', () => { const s = getGame().ship, a = Math.atan2(-s.vy, -s.vx); for (let i = 0; i < 6; i++) emit1('mote', s.x, s.y, a + (Math.random() - 0.5) * 0.9, 60 + Math.random() * 90, 0.35, 0.7, 'ink'); });
   on('cut', () => { const g = getGame(), s = g.ship; texts.push({ x: s.x, y: s.y - 34, s: t('cut'), t: 0, d: 1, size: 20, col: sky.cutter }); });
+  on('life', () => { const s = getGame().ship; texts.push({ x: s.x, y: s.y - 46, s: t('life'), t: -0.25, d: 1.4, size: 26, col: '#8dffb0' }); });
+  on('special', ({ kind, id }) => { const s = getGame().stars[id]; if (kind === 'frost') { waves.push({ x: s.x, y: s.y, r: 520, t: 0, d: 0.8, a: 0.9 }); burst(s.x, s.y, 34, 260, 'frost'); texts.push({ x: s.x, y: s.y - 40, s: t('frost'), t: 0, d: 1.1, size: 24, col: '#8fe3ff' }); } else burst(s.x, s.y, 16, 120, 'nova'); });
+  on('nova', ({ x, y, got }) => { burst(x, y, 60, 340, 'nova', 10); for (const e of got) burst(e.x, e.y, 5, 110, 'nova', 2); waves.push({ x, y, r: 210, t: 0, d: 0.55, a: 1 }, { x, y, r: 130, t: -0.08, d: 0.5, a: 0.8 }); flashes.push({ x, y, r: 210, t: 0, d: 0.45, n: 1 }); if (got.length) texts.push({ x, y, s: `+${got.length * 10}`, t: -0.1, d: 1, size: 30, col: '#e2a6ff' }); if (!calm) shake = 14; });
   on('hit', ({ x, y, over }) => { burst(x, y, over ? 60 : 28, over ? 260 : 210, 'hot', over ? 22 : 8); waves.push({ x, y, r: over ? 190 : 110, t: 0, d: 0.55, a: 1 }); flashes.push({ x, y, r: over ? 170 : 90, t: 0, d: 0.4, n: 1 }); if (!calm) shake = over ? 18 : 12; });
 }
 export function clearFx() { while (parts.length) free.push(parts.pop()); for (const L of [texts, polys, waves, pulled, flashes]) L.length = 0; shake = 0; pluck = 9; }
 const sweep = (L, dt) => { for (let i = L.length - 1; i >= 0; i--) { L[i].t += dt; if (L[i].t >= L[i].d) L.splice(i, 1); } };
 export function stepFx(dt, W, H) {
-  shake = shake > 0.3 ? shake * Math.exp(-dt * 8) : 0; pluck += dt;
+  shake = quake && shake > 0.3 ? shake * Math.exp(-dt * 8) : 0; pluck += dt;
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i]; p.t += dt;
     if (p.t >= p.d) { free.push(p); parts[i] = parts[parts.length - 1]; parts.pop(); continue; }

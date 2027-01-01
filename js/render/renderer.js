@@ -1,23 +1,24 @@
-// Compone cada cuadro copiando sprites del taller. Tres capas: cielo y astro (fijas, las mueve
-// el compositor) y la partida. En pantallas anchas el reto diario se ve girado 90°.
+// Compone cada cuadro copiando sprites del taller. Cuatro capas planas: cielo, astro y primer
+// término (fijas, las mueve el compositor a distinta velocidad) y la partida. En pantallas anchas el reto diario se ve girado 90°.
 import { B } from '../config/balance.js';
 import { skyOf } from '../config/skies.js';
 import { shipOf } from '../config/ships.js';
 import { hookTarget } from '../game/ship.js';
 import { chainPoints } from '../game/chain.js';
+import { titanNeed } from '../game/director.js';
 import { caught } from '../game/geometry.js';
 import { rgba } from './color.js';
 import { shipKit, worldKit, drawKit, drawRock, drawSun } from './sprites.js';
-import { paintSky, paintWorld } from './space.js';
+import { paintSky, paintWorld, paintNear } from './space.js';
 import { shake, pluck, drawUnder, drawOver, setFx, emit1 } from './fx.js';
 
-const TAU = Math.PI * 2, O = B.ship.orbit, ZOOM = 1.55;
-let cv, bg, wd, c, sky, ship, rich, k = 1, ox = 0, oy = 0, dpr = 1, cap = 2, rot = false, built = 0, bgKey = '', wKit = null, wSky = '', sKit = null, sShip = '';
-let trail = [], slowT = 0, lens = 1, bank = 0, thrust = 0, g0 = null, px = 1e9, py = 1e9, seen = new WeakMap(), now = 0;
+const TAU = Math.PI * 2, O = B.ship.orbit, ZOOM = 1.5, SHIP = 1.3;
+let cv, bg, wd, nr, c, sky, ship, rich, k = 1, ox = 0, oy = 0, dpr = 1, cap = 2, rot = false, built = 0, bgKey = '', wKit = null, wSky = '', sKit = null, sShip = '';
+let foeT = 0, gunA = 0, sightA = 0, sightX = 0, sightY = 0, trail = [], slowT = 0, lens = 1, bank = 0, thrust = 0, g0 = null, px = 1e9, py = 1e9, seen = new WeakMap(), now = 0;
 export const isRich = () => rich;
 export const currentKit = () => sKit;
-export function initRenderer(canvas, back, world) {
-  cv = canvas; bg = back; wd = world; c = cv.getContext('2d');
+export function initRenderer(canvas, back, world, near) {
+  cv = canvas; bg = back; wd = world; nr = near; c = cv.getContext('2d');
   rich = !(matchMedia('(pointer:coarse)').matches || (navigator.hardwareConcurrency || 4) < 4);
 }
 export function dress(shipId, skyId) { sky = skyOf(skyId); ship = shipOf(shipId); setFx(sky, rich); }
@@ -28,14 +29,14 @@ export function fit(g) {
   const w = Math.round(W * dpr), h = Math.round(H * dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   // Los sprites solo se rehacen si hace falta más resolución de la que ya tienen.
-  const need = Math.min(3, Math.ceil(dpr * k * 1.25 * 4) / 4), S = need > built || need < built * 0.55 ? need : built;
+  const need = Math.min(3, Math.ceil(dpr * k * 1.35 * 4) / 4), S = need > built || need < built * 0.55 ? need : built;
   if (S !== built || wSky !== sky.id) { wSky = sky.id; wKit = worldKit(sky, S); }
   if (S !== built || sShip !== ship.id) { sShip = ship.id; sKit = shipKit(ship, S); }
   built = S;
   const bk = `${sky.id}|${W}|${H}`;
   if (bk !== bgKey) {
     bgKey = bk; const D = Math.min(Math.max(W, H) * 0.56, Math.min(W, H) * 1.02); px = py = 1e9;
-    paintSky(bg, sky, W + 40, H + 40, Math.min(dpr, 2)); paintWorld(wd, sky, D * Math.min(dpr, 1.5));
+    paintSky(bg, sky, W + 40, H + 40, Math.min(dpr, 2)); paintWorld(wd, sky, D * Math.min(dpr, 1.5)); paintNear(nr, sky, W + 80, H + 80, Math.min(dpr, 1.5));
     Object.assign(wd.style, { width: `${D}px`, height: `${D}px`, left: `${W * (W > H ? 0.8 : 0.86) - D / 2}px`, top: `${H * (W > H ? 0.66 : 0.68) - D / 2}px` });
   }
   trail = []; seen = new WeakMap();
@@ -52,16 +53,29 @@ function text(s, x, y, size, col, dy = 0) {
   c.font = `600 ${size}px Jost,system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
   c.lineWidth = size * 0.2; c.strokeStyle = 'rgba(2,4,12,.8)'; c.strokeText(s, 0, dy); c.fillStyle = col; c.fillText(s, 0, dy); c.restore();
 }
-// Trayectoria si se suelta ahora, con rebotes.
-function drawAim(g, a) {
-  const s = g.ship; let x = s.x + s.vx * 26, y = s.y + s.vy * 26, vx = s.vx, vy = s.vy; c.fillStyle = sky.ink;
-  for (let i = 1; i <= 19; i++) {
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// Apuntado: por dónde saldrá la nave si se suelta ahora (con rebotes) y qué estrella alcanza.
+// En vuelo, el objetivo es la estrella a la que puede engancharse.
+const way = Array.from({ length: 24 }, () => ({ x: 0, y: 0, a: 0 })); let wayN = 0;
+function aimAt(g) {
+  const s = g.ship; wayN = 0;
+  if (s.star < 0) { const id = hookTarget(g); return id < 0 ? null : g.stars[id]; }
+  let x = s.x + s.vx * 24, y = s.y + s.vy * 24, vx = s.vx, vy = s.vy;
+  for (let i = 0; i < 20; i++) {
     x += vx * 16; y += vy * 16;
     if (x < 0 || x > g.w) { vx = -vx; x = Math.max(0, Math.min(g.w, x)); }
     if (y < 0 || y > g.h) { vy = -vy; y = Math.max(0, Math.min(g.h, y)); }
-    const q = 2.1 - i * 0.05 + 0.7 * Math.max(0, Math.sin(now * 9 - i * 0.7)); c.globalAlpha = a * 0.85 * (1 - i / 21); circle(x, y, q); c.fill();
-    if (i > 2) { const h = g.stars.find((o) => o.id !== s.star && o.born >= 1 && Math.hypot(o.x - x, o.y - y) < O + 14); if (h) { c.globalAlpha = a * 0.95; c.strokeStyle = sky.ink; c.lineWidth = 1.7; const r = 29 + 2 * Math.sin(now * 7); c.beginPath(); for (let j = 0; j < 4; j++) { const b = j * TAU / 4 + 0.4 + now * 0.7; c.moveTo(h.x + Math.cos(b) * r, h.y + Math.sin(b) * r); c.arc(h.x, h.y, r, b, b + 0.8); } c.stroke(); break; } }
+    const p = way[wayN++]; p.x = x; p.y = y; p.a = Math.atan2(vy, vx);
+    if (i > 1) { const h = g.stars.find((o) => o.id !== s.star && o.born >= 1 && Math.hypot(o.x - x, o.y - y) < O + 14); if (h) return h; }
   }
+  return null;
+}
+function drawAim(target, a, dt) {
+  const M = sKit.mark, flow = (now * 3.2) % 1;
+  for (let i = 0; i < wayN - 1; i++) { const p = way[i], q = way[i + 1], u = (i + flow) / wayN; if (Math.abs(wrap(p.a - q.a)) > 0.1) continue; c.globalAlpha = a * (target ? 0.95 : 0.6) * Math.min(1, u * 5) * (1 - u * 0.55); const z = 1.35 - u * 0.5; put(M, p.x + (q.x - p.x) * flow, p.y + (q.y - p.y) * flow, p.a, z); }
+  sightA += ((target ? 1 : 0) - sightA) * Math.min(1, dt * 14);
+  if (target) { const j = sightA < 0.25 ? 1 : Math.min(1, dt * 20); sightX += (target.x - sightX) * j; sightY += (target.y - sightY) * j; }
+  if (sightA > 0.03) { c.globalAlpha = a * sightA; put(sKit.sight, sightX, sightY, now * 0.9, (1.75 - 0.75 * sightA) * (1 + 0.04 * Math.sin(now * 8))); }
   c.globalAlpha = 1;
 }
 function drawTrail(s) {
@@ -75,16 +89,29 @@ function drawTrail(s) {
   }
   c.globalAlpha = 1;
 }
+function drawTitan(e, z) {
+  const T = wKit.titan, s = g0.ship; c.save(); c.translate(e.x, e.y); c.scale(z, z);
+  c.save(); c.translate(0, 5); c.rotate(foeT * 0.35); c.drawImage(T.edge, -52, -52, 104, 104); c.restore();
+  c.save(); c.rotate(foeT * 0.35); const q = 1 + 0.03 * Math.sin(foeT * 2.4); c.scale(q, q); c.drawImage(T.shell, -52, -52, 104, 104); c.restore();
+  c.save(); c.rotate(-foeT * 0.5); c.drawImage(T.core, -28, -28, 56, 56); c.restore();
+  c.save(); c.rotate(Math.atan2(s.y - e.y, s.x - e.x)); c.translate(3.5, 0); c.drawImage(T.eye, -14, -14, 28, 28); c.restore();
+  // Marcas: cuántas estrellas hacen falta y cuántas llevas
+  const need = titanNeed(g0), have = Math.min(need, g0.chain.length);
+  for (let i = 0; i < need; i++) { const a = -TAU / 4 + (i - (need - 1) / 2) * 0.3, x = Math.cos(a) * 62, y = Math.sin(a) * 62; c.beginPath(); c.arc(x, y, 5, 0, TAU); c.fillStyle = i < have ? sky.lit : 'rgba(5,8,20,.85)'; c.fill(); c.strokeStyle = i < have ? '#ffffff' : sky.dim; c.lineWidth = 1.5; c.stroke(); }
+  c.restore();
+}
 function drawFoe(e, z = 1) {
-  if (e.kind === 'drift') { drawRock(c, wKit, e.id || 0, now, e.x, e.y, z); return; }
+  if (e.kind === 'drift') { drawRock(c, wKit, e.id || 0, foeT, e.x, e.y, z); return; }
+  if (e.kind === 'titan') { drawTitan(e, z); return; }
   c.save(); c.translate(e.x, e.y); if (z !== 1) c.scale(z, z);
   if (e.kind === 'hunter') {
-    const s = g0.ship, near = Math.max(0, 1 - Math.hypot(s.x - e.x, s.y - e.y) / 260), H = wKit.hunter, f = Math.sin(now * 11 + e.id); c.rotate(Math.atan2(e.vy, e.vx));
+    const s = g0.ship, near = Math.max(0, 1 - Math.hypot(s.x - e.x, s.y - e.y) / 260), H = wKit.hunter, f = Math.sin(foeT * 11 + e.id); c.rotate(Math.atan2(e.vy, e.vx));
     c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.7 + 0.3 * f; c.drawImage(wKit.glow.hunter, -44, -13, 34, 26); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    for (const m of [-1, 1]) { c.save(); c.scale(1, m); c.save(); c.scale(1, 0.86 + 0.16 * f); c.drawImage(H.wing, -32, -32, 64, 64); c.restore(); c.translate(15, 3); c.rotate(-0.1 + near * (0.3 + 0.25 * Math.sin(now * 16 + e.id))); c.drawImage(H.jaw, -20, -20, 40, 40); c.restore(); }
+    const A = Math.atan2(e.vy, e.vx), ex = Math.sin(A) * 2.6, ey = Math.cos(A) * 2.6; c.save(); c.translate(ex, ey); for (const m of [-1, 1]) { c.save(); c.scale(1, m * (0.86 + 0.16 * f)); c.drawImage(H.wingEdge, -32, -32, 64, 64); c.restore(); } c.drawImage(H.bodyEdge, -32, -32, 64, 64); c.restore();
+    for (const m of [-1, 1]) { c.save(); c.scale(1, m); c.save(); c.scale(1, 0.86 + 0.16 * f); c.drawImage(H.wing, -32, -32, 64, 64); c.restore(); c.translate(15, 3); c.rotate(-0.1 + near * (0.3 + 0.25 * Math.sin(foeT * 16 + e.id))); c.drawImage(H.jaw, -20, -20, 40, 40); c.restore(); }
     c.drawImage(H.body, -32, -32, 64, 64);
   } else {
-    const C = wKit.cutter; c.save(); c.rotate(now * (e.gnaw ? 24 : 5) + (e.id || 0)); c.drawImage(C.blade, -26, -26, 52, 52); c.restore();
+    const C = wKit.cutter, r = foeT * (e.gnaw ? 24 : 5) + (e.id || 0); c.save(); c.translate(0, 2.6); c.rotate(r); c.drawImage(C.edge, -26, -26, 52, 52); c.restore(); c.save(); c.rotate(r); c.drawImage(C.blade, -26, -26, 52, 52); c.restore();
     if (e.gnaw) { c.globalCompositeOperation = 'lighter'; c.drawImage(C.blur, -28, -28, 56, 56); c.globalCompositeOperation = 'source-over'; }
     c.rotate(Math.sin(now * 1.7 + (e.id || 0)) * 0.6); c.drawImage(C.hub, -15, -15, 30, 30);
   }
@@ -96,6 +123,7 @@ function drawEnemy(e, dt, marked) {
   }
   let v = seen.get(e) ?? 0; if (v < 1) { v = Math.min(1, v + dt * 3.5); seen.set(e, v); c.globalCompositeOperation = 'lighter'; c.globalAlpha = 1 - v; put(wKit.rift[e.kind], e.x, e.y, -now * 5, 0.8 * (1 - v * 0.6)); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
   drawFoe(e, v < 1 ? 1 - (1 - v) ** 3 : 1);
+  if (g0.freeze > 0) { c.globalAlpha = Math.min(1, g0.freeze * 3); put(wKit.ice, e.x, e.y, e.id, e.r / 13 * 1.05); c.globalAlpha = 1; }
   if (e.gnaw) {
     const col = sky.cutter; c.strokeStyle = 'rgba(2,4,12,.6)'; c.lineWidth = 5; circle(e.x, e.y, e.r + 16); c.stroke(); c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.arc(e.x, e.y, e.r + 16, -1.57, -1.57 + TAU * (e.gnaw / B.enemy.cutter.gnaw)); c.stroke();
     if (Math.random() < dt * (rich ? 60 : 28)) emit1('streak', e.x, e.y, Math.random() * TAU, 120 + Math.random() * 160, 0.25 + Math.random() * 0.2, 0.7, 'hot');
@@ -116,17 +144,17 @@ function drawThread(pts, s, over) {
 }
 function drawStars(g, menu, show) {
   const s = g.ship, near = s.star < 0 ? hookTarget(g) : -1, can = g.chain.length >= 3, others = menu ? 1 - lens : show;
-  c.globalCompositeOperation = 'lighter';
   for (const st of g.stars) {
     const a = st.id === s.star ? 1 : others; if (a <= 0) continue;
-    const lit = g.chain.includes(st.id), z = st.born * (0.92 + (st.id % 3) * 0.08), pulse = 1 + 0.05 * Math.sin(now * 2.1 + st.id * 1.9);
-    c.globalAlpha = a * (lit ? 1 : 0.45) * st.born; put(lit ? wKit.litCorona : wKit.coronas[st.id % 4], st.x, st.y, now * 0.09 * (st.id % 2 ? 1 : -1) + st.id, z * pulse * (lit ? 1.25 : 0.68));
-    if (lit) { if (rich) { c.globalAlpha = a * 0.55; put(wKit.litCorona, st.x, st.y, -now * 0.16, z * 0.85); } c.globalAlpha = a * (0.65 + 0.2 * Math.sin(now * 3 + st.id)); put(wKit.flare, st.x, st.y, 0, z * 0.72 * pulse); }
-  }
-  c.globalCompositeOperation = 'source-over';
-  for (const st of g.stars) {
-    const a = st.id === s.star ? 1 : others; if (a <= 0) continue; const lit = g.chain.includes(st.id), z = st.born * (0.92 + (st.id % 3) * 0.08) * (lit ? 1.1 : 0.84); c.globalAlpha = a * Math.min(1, st.born * 1.5) * (lit ? 1 : 0.88);
-    drawSun(c, wKit, lit ? 1 : st.id % 4, now + st.id * 1.7, st.x, st.y, z);
+    const lit = g.chain.includes(st.id), z = st.born * (0.9 + (st.id % 3) * 0.08) * (lit ? 1.12 : 0.78);
+    c.save(); c.translate(st.x, st.y); c.globalAlpha = a * Math.min(1, st.born * 1.5); const sp = st.kind && wKit.special[st.kind], hot = st.fuse > 0 ? 1 + 0.12 * Math.sin(now * (14 + (B.special.fuse - st.fuse) * 9)) : 1;
+    if (st.fuse > 0) { // alcance de la explosión y mecha
+      const u = st.fuse / B.special.fuse, col = '#d070ff'; c.globalAlpha = 0.1 + 0.12 * (1 - u); c.fillStyle = col; c.beginPath(); c.arc(0, 0, B.special.blast, 0, TAU); c.fill(); c.globalAlpha = 0.9; c.strokeStyle = col; c.lineWidth = 2; c.setLineDash([6, 8]); c.stroke(); c.setLineDash([]); c.lineWidth = 5; c.beginPath(); c.arc(0, 0, 34, -TAU / 4, -TAU / 4 + TAU * u); c.stroke(); c.globalAlpha = 1;
+    }
+    drawSun(c, sp ? sp.sun : lit ? wKit.litSun : wKit.suns[st.id % 4], now + st.id * 1.7, sp ? z * hot * (lit ? 1 : 1.3) : z, !rich && !lit && !sp);
+    if (sp) c.drawImage(sp.mark, -17 * z * hot * 1.15, -17 * z * hot * 1.15, 34 * z * hot * 1.15, 34 * z * hot * 1.15);
+    if (lit && !sp) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = a * (0.6 + 0.25 * Math.sin(now * 3 + st.id)); const q = wKit.flare.size * z * (0.72 + 0.06 * Math.sin(now * 2.1 + st.id)); c.drawImage(wKit.flare, -q / 2, -q / 2, q, q); }
+    c.restore();
     if (st.id === s.star || st.id === near) { c.globalAlpha = a * (st.id === near ? 0.45 : 0.8); c.strokeStyle = rgba(sky.ink, 0.28); c.lineWidth = 1; circle(st.x, st.y, O); c.stroke(); c.strokeStyle = rgba(sky.ink, 0.7); c.lineWidth = 1.6; c.beginPath(); for (let j = 0; j < 3; j++) { const b = now * 0.5 * s.dir + j * TAU / 3; c.moveTo(st.x + Math.cos(b) * O, st.y + Math.sin(b) * O); c.arc(st.x, st.y, O, b, b + 0.5); } c.stroke(); }
     if (can && !menu && g.chain.includes(st.id) && st.id !== s.star && st.id !== g.chain[g.chain.length - 2]) { const u = (now * 0.9 + st.id * 0.2) % 1; c.globalAlpha = (1 - u) * 0.9; c.strokeStyle = sky.lit; c.lineWidth = 2; circle(st.x, st.y, 20 + u * 22); c.stroke(); }
   }
@@ -135,10 +163,10 @@ function drawStars(g, menu, show) {
 function parallax(g, menu) {
   const s = g.ship, tx = rot ? s.y / g.h - 0.5 : s.x / g.w - 0.5, ty = rot ? 0.5 - s.x / g.w : s.y / g.h - 0.5, q = menu ? 0.4 : 1;
   px += px > 1e8 ? tx * q - px : (tx * q - px) * 0.06; py += py > 1e8 ? ty * q - py : (ty * q - py) * 0.06;
-  bg.style.transform = `translate3d(${(-px * 12).toFixed(1)}px,${(-py * 12).toFixed(1)}px,0)`; wd.style.transform = `translate3d(${(-px * 38).toFixed(1)}px,${(-py * 38).toFixed(1)}px,0)`;
+  bg.style.transform = `translate3d(${(-px * 12).toFixed(1)}px,${(-py * 12).toFixed(1)}px,0)`; wd.style.transform = `translate3d(${(-px * 34).toFixed(1)}px,${(-py * 34).toFixed(1)}px,0)`; nr.style.transform = `translate3d(${(-px * 72).toFixed(1)}px,${(-py * 72).toFixed(1)}px,0)`;
 }
 export function render(g, { aim, clock, menu, dt = 0.016 }) {
-  g0 = g; now = clock; const S = dpr * k, s = g.ship;
+  g0 = g; now = clock; if (!(g.freeze > 0)) foeT += dt * (g.calm > 0 ? 0.5 : 1); const S = dpr * k, s = g.ship;
   lens += ((menu ? 1 : 0) - lens) * Math.min(1, dt * 5.5); if (!menu && lens < 0.004) lens = 0;
   parallax(g, menu);
   c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, cv.width, cv.height);
@@ -157,15 +185,18 @@ export function render(g, { aim, clock, menu, dt = 0.016 }) {
     c.setLineDash([3, 10]); c.lineDashOffset = -now * 34; c.lineCap = 'round'; c.strokeStyle = rgba(sky.lit, 0.9); c.lineWidth = 2.2; c.beginPath(); c.moveTo(pts[pts.length - 1].x, pts[pts.length - 1].y); c.lineTo(pts[0].x, pts[0].y); c.stroke(); c.setLineDash([]);
   }
   drawThread(pts, s, g.over); drawStars(g, menu, show);
-  if (aim && s.star >= 0 && show > 0.3) drawAim(g, show);
+  const target = aim ? aimAt(g) : null;
+  if (aim && show > 0.3 && !g.over) drawAim(target, show, dt);
   let n = 0;
-  for (const e of g.enemies) { const m = can && e.warn <= 0 && caught(e.x, e.y, e.r, pts); if (m) n++; drawEnemy(e, dt, m); }
+  for (const e of g.enemies) { const m = can && e.warn <= 0 && (e.kind !== 'titan' || pts.length >= titanNeed(g)) && caught(e.x, e.y, e.r, pts); if (m) n += e.kind === 'titan' ? B.enemy.titan.worth : 1; drawEnemy(e, dt, m); }
   if (!g.over) {
     c.globalCompositeOperation = 'lighter'; drawTrail(s); c.globalAlpha = 0.45; c.drawImage(sKit.halo, s.x - 40, s.y - 40, 80, 80); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     bank += ((s.star >= 0 ? s.dir : 0) - bank) * Math.min(1, dt * 9); thrust += ((s.star >= 0 ? 0.45 : 1) - thrust) * Math.min(1, dt * 10);
-    c.save(); c.translate(s.x, s.y); c.rotate(Math.atan2(s.vy, s.vx)); drawKit(c, sKit, now, thrust, bank); c.restore();
-    if (s.inv > 0) { c.globalAlpha = Math.min(1, s.inv * 2) * (0.75 + 0.25 * Math.sin(now * 22)); put(wKit.shield, s.x, s.y, now * 0.8, 0.98); c.globalAlpha = 1; }
+    // La torreta busca el objetivo; sin él, mira al frente.
+    const head = Math.atan2(s.vy, s.vx), want = target ? wrap(Math.atan2(target.y - s.y, target.x - s.x) - head) : 0; gunA = wrap(gunA + wrap(want - gunA) * Math.min(1, dt * 13));
+    c.save(); c.translate(s.x, s.y); c.rotate(head); c.scale(SHIP, SHIP); drawKit(c, sKit, now, thrust, bank, gunA, head + (rot ? -TAU / 4 : 0)); c.restore();
+    if (s.inv > 0) { c.globalAlpha = Math.min(1, s.inv * 2) * (0.75 + 0.25 * Math.sin(now * 22)); put(wKit.shield, s.x, s.y, now * 0.8, 1.2); c.globalAlpha = 1; }
   }
   drawOver(c, wKit, drawFoe, text);
-  if (n && aim) { const x = pts.reduce((a, p) => a + p.x, 0) / pts.length, y = pts.reduce((a, p) => a + p.y, 0) / pts.length; text(String(B.score.base * n * n), x, y, Math.min(50, 24 + n * 3), sky.lit); }
+  if (n && aim) { const x = pts.reduce((a, p) => a + p.x, 0) / pts.length, y = pts.reduce((a, p) => a + p.y, 0) / pts.length; text(String(B.score.base * n * n * (pts.some((p) => p.kind === 'double') ? 2 : 1)), x, y, Math.min(50, 24 + n * 3), sky.lit); }
 }

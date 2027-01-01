@@ -1,51 +1,60 @@
-// Soles: fotosfera con granulación que gira, oscurecimiento del limbo, manchas y corona.
-import { rgb, rgba } from './color.js';
-import { fbm, smooth, sphereMap } from './noise.js';
-import { canvas, sprite, TAU } from './paint.js';
-export const SUN = { frames: 24, cols: 6, size: 40, r: 16 };
-// Colores por temperatura: [profundo, superficie, caliente] y halo.
+// Soles ilustrados: disco por tonos, remolinos de plasma y dos coronas de llamas que giran
+// en sentidos opuestos. Son capas planas; el movimiento entre ellas da la profundidad.
+import { rgba, mix } from './color.js';
+import { sprite, TAU } from './paint.js';
+// [contorno, borde, superficie, claro, núcleo]
 export const CLASSES = [
-  { ramp: ['#1b3fa8', '#8fb8ff', '#ffffff'], halo: '#7fa9ff' },  // azul, tipo B
-  { ramp: ['#8a4a10', '#ffc65a', '#fffbe0'], halo: '#ffca73' },  // amarilla, tipo G
-  { ramp: ['#5a0e06', '#f0642c', '#ffd9a0'], halo: '#ff7d45' },  // roja, tipo M
-  { ramp: ['#4c5f95', '#dfe8ff', '#ffffff'], halo: '#cfdcff' },  // blanca, tipo A
+  ['#10246e', '#2f62d8', '#6aa2ff', '#b5d6ff', '#f6fbff'],  // azul
+  ['#7a3206', '#e0801a', '#ffb93c', '#ffdf85', '#fffbe6'],  // dorada
+  ['#5a0c10', '#c2321c', '#f2683a', '#ffa46a', '#ffe9cf'],  // roja
+  ['#3a4a7c', '#8b9fd6', '#cfdcff', '#eef3ff', '#ffffff'],  // blanca
 ];
-let surf = null;
-export function sunSheet(S, cls) {
-  surf ||= sphereMap(160, 80, (x, y, z) => { const g = fbm(x * 9, y * 9, z * 9, 3), f = fbm(x * 2.2 + 3, y * 2.2, z * 2.2, 3), rg = 1 - Math.abs(2 * fbm(x * 5 + 9, y * 5, z * 5, 2) - 1); return 0.45 * g + 0.4 * rg + 0.35 * f - 0.55 * smooth(0.36, 0.27, f); });
-  const px = Math.ceil(SUN.size * S), cv = canvas(px * SUN.cols, px * (SUN.frames / SUN.cols)), c = cv.getContext('2d'), im = c.createImageData(px, px), R = (SUN.r * px) / SUN.size, h = px / 2, [A, B, C] = cls.ramp.map(rgb);
-  for (let f = 0; f < SUN.frames; f++) {
-    const a = (f / SUN.frames) * TAU, ca = Math.cos(a), sa = Math.sin(a); im.data.fill(0);
-    for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) {
-      const x = (i + 0.5 - h) / R, y = (j + 0.5 - h) / R, q = Math.sqrt(x * x + y * y), al = (1 - q) * R + 0.5; if (al <= 0) continue;
-      const z = Math.sqrt(Math.max(0, 1 - q * q)), yy = y * 0.95 - z * 0.31, zz = y * 0.31 + z * 0.95;
-      const v = surf(x * ca - zz * sa, yy, x * sa + zz * ca), I = (smooth(0.28, 0.92, v) * 0.95 + 0.1) * (0.42 + 0.72 * Math.pow(z, 0.55)) + 0.35 * Math.pow(q, 9), t = (j * px + i) * 4;
-      const k = Math.min(1, I * 1.7), m = Math.max(0, I * 1.7 - 1) / 0.9;
-      for (let n = 0; n < 3; n++) im.data[t + n] = Math.min(255, A[n] + (B[n] - A[n]) * k + (C[n] - B[n]) * Math.min(1, m)); im.data[t + 3] = Math.min(1, al) * 255;
-    }
-    c.putImageData(im, (f % SUN.cols) * px, Math.floor(f / SUN.cols) * px);
+const seeded = (s) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+function flames(c, col, r, n, len, lean, seed) {
+  const q = seeded(seed); c.beginPath();
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU, b = ((i + 1) / n) * TAU, m = (a + b) / 2, l = r + len * (0.45 + q() * 0.75), P = (g, k) => [Math.cos(g) * k, Math.sin(g) * k], p0 = P(a, r), p1 = P(b, r), tip = P(m + lean, l), c0 = P(a + 0.02, r + (l - r) * 0.55), c1 = P(m + lean * 0.35 + 0.04, r + (l - r) * 0.35);
+    if (!i) c.moveTo(p0[0], p0[1]); c.quadraticCurveTo(c0[0], c0[1], tip[0], tip[1]); c.quadraticCurveTo(c1[0], c1[1], p1[0], p1[1]);
   }
-  cv.px = px; return cv;
+  c.closePath(); c.fillStyle = col; c.fill();
 }
-// Corona con penachos: máscara única, teñida para cada color.
-let mask = null;
-export function corona(col) {
-  const n = 220;
-  if (!mask) {
-    mask = canvas(n, n); const c = mask.getContext('2d'), im = c.createImageData(n, n);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = (i + 0.5) / n * 2 - 1, y = (j + 0.5) / n * 2 - 1, r = Math.sqrt(x * x + y * y), u = x / (r || 1), v = y / (r || 1); if (r > 1) continue;
-      const ray = fbm(u * 3.2 + 5, v * 3.2, r * 1.6, 3), fine = fbm(u * 11, v * 11 + 3, r * 2, 2), e = Math.max(0, r - 0.27) / 0.73, fall = Math.exp(-e * (7.5 - 5.5 * smooth(0.45, 0.75, ray)));
-      const a = r < 0.24 ? 1 : fall * (0.5 + 0.8 * ray * (0.55 + fine)) * (1 - e) ** 1.3, t = (j * n + i) * 4; im.data[t] = im.data[t + 1] = im.data[t + 2] = 255; im.data[t + 3] = Math.min(255, a * 235);
-    }
-    c.putImageData(im, 0, 0);
-  }
-  const cv = canvas(n, n), c = cv.getContext('2d'); c.drawImage(mask, 0, 0); c.globalCompositeOperation = 'source-atop'; c.fillStyle = col; c.fillRect(0, 0, n, n); cv.size = 122; return cv;
+export function sunKit(S, k, seed) {
+  const [ink, rim, mid, light, core] = k, q = seeded(seed * 131 + 7);
+  return {
+    halo: sprite(130, 1.5, (c) => { const g = c.createRadialGradient(0, 0, 10, 0, 0, 62); g.addColorStop(0, rgba(mid, 0.6)); g.addColorStop(0.35, rgba(rim, 0.22)); g.addColorStop(1, rgba(rim, 0)); c.fillStyle = g; c.fillRect(-65, -65, 130, 130); }),
+    back: sprite(70, S, (c) => { flames(c, ink, 15.5, 13, 15.5, 0.26, seed + 3); flames(c, rim, 15, 13, 13, 0.26, seed + 3); }),
+    front: sprite(60, S, (c) => { flames(c, rim, 15.4, 17, 9.5, -0.2, seed + 9); flames(c, mid, 15, 17, 7.4, -0.2, seed + 9); flames(c, light, 14.6, 17, 3.8, -0.16, seed + 9); }),
+    disc: sprite(38, S, (c) => {
+      c.beginPath(); c.arc(0, 0, 16, 0, TAU); c.fillStyle = mid; c.fill(); c.save(); c.clip();
+      c.fillStyle = rim; c.fillRect(-18, -18, 36, 36); c.fillStyle = mid; c.beginPath(); c.arc(-1.8, -2, 15.4, 0, TAU); c.fill();
+      c.lineCap = 'round'; for (let i = 0; i < 15; i++) { const a = q() * TAU, r = 2.5 + q() * 12, w = 0.8 + q() * 1.7, l = 0.45 + q() * 0.9; c.strokeStyle = [rgba(rim, 0.75), light, rgba(core, 0.8)][i % 3]; c.lineWidth = w; c.beginPath(); c.arc(Math.cos(a * 2) * 1.5, Math.sin(a * 3) * 1.5, r, a, a + l); c.stroke(); if (i % 4 === 0) { c.beginPath(); c.arc(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8, 1.5 + q() * 1.6, a, a + 4.4); c.lineWidth = 0.9; c.stroke(); } }
+      for (let i = 0; i < 3; i++) { const a = q() * TAU, r = 5 + q() * 7; c.fillStyle = ink; c.beginPath(); c.ellipse(Math.cos(a) * r, Math.sin(a) * r, 1.9, 1.2, a, 0, TAU); c.fill(); c.fillStyle = rgba(rim, 0.9); c.beginPath(); c.ellipse(Math.cos(a) * r + 0.4, Math.sin(a) * r + 0.3, 1.1, 0.6, a, 0, TAU); c.fill(); }
+      c.restore();
+    }),
+    // Brillo fijo: no gira con el disco, así el volumen se mantiene
+    shine: sprite(38, S, (c) => {
+      c.beginPath(); c.arc(0, 0, 16, 0, TAU); c.save(); c.clip(); c.fillStyle = rgba(ink, 0.34); c.beginPath(); c.rect(-18, -18, 36, 36); c.arc(-3.2, -3.6, 16, 0, TAU, true); c.fill();
+      c.fillStyle = rgba(core, 0.5); c.beginPath(); c.ellipse(-4.6, -5.4, 7.6, 6.2, -0.6, 0, TAU); c.fill(); c.fillStyle = rgba(core, 0.9); c.beginPath(); c.ellipse(-6.4, -7.4, 3.6, 2.3, -0.75, 0, TAU); c.fill(); c.restore();
+      c.strokeStyle = mix(rim, ink, 0.45); c.lineWidth = 1.2; c.beginPath(); c.arc(0, 0, 16, 0, TAU); c.stroke();
+    }),
+  };
 }
-// Destello con espigas de difracción, como en una foto de telescopio.
 export function flare(col) {
-  return sprite(170, 1.6, (c) => {
-    let g = c.createRadialGradient(0, 0, 0, 0, 0, 60); g.addColorStop(0, rgba(col, 0.4)); g.addColorStop(0.35, rgba(col, 0.12)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(-85, -85, 170, 170);
-    for (let i = 0; i < 4; i++) { c.save(); c.rotate((i * TAU) / 4 + 0.001); g = c.createLinearGradient(0, 0, 82, 0); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.25, rgba(col, 0.6)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.beginPath(); c.moveTo(0, -1.8); c.lineTo(82, 0); c.lineTo(0, 1.8); c.fill(); c.restore(); }
+  return sprite(150, 1.6, (c) => {
+    for (let i = 0; i < 8; i++) { const L = i % 2 ? 38 : 70, w = i % 2 ? 1.6 : 2.6; c.save(); c.rotate((i * TAU) / 8); const g = c.createLinearGradient(12, 0, L, 0); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.4, rgba(col, 0.75)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.beginPath(); c.moveTo(8, -w); c.lineTo(L, 0); c.lineTo(8, w); c.fill(); c.restore(); }
+  });
+}
+// Estrellas especiales: color propio y emblema, para reconocerlas también sin distinguir colores.
+export const SPECIAL = {
+  frost: ['#0b3a5e', '#2f9fd0', '#8fe3ff', '#d8f8ff', '#ffffff'],
+  double: ['#0c4a2a', '#1fa860', '#6ff09a', '#ccffd8', '#ffffff'],
+  nova: ['#3a0a5a', '#8a2ad0', '#d070ff', '#f2c4ff', '#ffffff'],
+};
+export function emblem(kind, S) {
+  return sprite(34, S, (c) => {
+    c.fillStyle = 'rgba(5,8,20,.82)'; c.beginPath(); c.arc(0, 0, 11, 0, TAU); c.fill(); c.strokeStyle = SPECIAL[kind][2]; c.lineWidth = 1.5; c.stroke(); c.strokeStyle = c.fillStyle = '#ffffff'; c.lineWidth = 1.6;
+    if (kind === 'frost') for (let i = 0; i < 6; i++) { c.save(); c.rotate((i * TAU) / 6); c.beginPath(); c.moveTo(0, 0); c.lineTo(7.6, 0); c.moveTo(4.4, 0); c.lineTo(6.6, -2.2); c.moveTo(4.4, 0); c.lineTo(6.6, 2.2); c.stroke(); c.restore(); }
+    else if (kind === 'double') { c.font = '600 12px Jost,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('×2', 0, 0.8); }
+    else { c.beginPath(); for (let i = 0; i < 16; i++) { const r = i % 2 ? 3.6 : 8, a = (i * TAU) / 16; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); }
   });
 }

@@ -1,5 +1,6 @@
 import { B } from '../config/balance.js';
 import { range } from '../core/rng.js';
+import { roll } from './specials.js';
 
 // Busca un lugar libre; si el campo está lleno se queda con el candidato más holgado.
 function place(g, skip) {
@@ -16,8 +17,8 @@ function place(g, skip) {
 }
 export function makeStars(g) {
   const n = Math.max(5, Math.round((g.w * g.h) / B.world.areaPerStar));
-  g.stars.push({ id: 0, x: g.w / 2, y: g.h / 2, born: 1 });
-  for (let i = 1; i < n; i++) g.stars.push({ id: i, ...place(g), born: 1 });
+  g.stars.push({ id: 0, x: g.w / 2, y: g.h / 2, born: 1, kind: '', fuse: 0 });
+  for (let i = 1; i < n; i++) g.stars.push({ id: i, ...place(g), born: 1, kind: '', fuse: 0 });
 }
 // Las estrellas de una figura cerrada se apagan y renacen en otro sitio: el tablero cambia.
-export function relocate(g, s) { Object.assign(s, place(g, s)); s.born = 0; }
+export function relocate(g, s) { s.kind = ''; s.fuse = 0; Object.assign(s, place(g, s)); s.born = 0; s.kind = roll(g); }

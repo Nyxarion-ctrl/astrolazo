@@ -3,8 +3,9 @@ Juego de un botón. Módulos ES sin compilación: súbelo tal cual a GitHub Page
 En tu PC necesita servidor (`python3 -m http.server` en esta carpeta); no abre con doble clic.
 
 - `js/config/`   números, naves, cielos, misiones, textos (4 idiomas), publicación
-- `js/game/`     reglas y progreso, sin DOM (es lo que ejecutan las pruebas)
+- `js/game/`     reglas y progreso (`director` = apertura, eventos y titán · `specials` = estrellas especiales), sin DOM (es lo que ejecutan las pruebas)
 - `js/render/`   pintores (paint, shipart, enemyart, starart, space), taller de sprites, partida y efectos.
+  Estilo: ilustración 2D con profundidad (contorno, tonos, canto oscuro y capas a distinta velocidad).
   Todo lo detallado se pinta una vez al cargar; en partida solo se copian imágenes
 - `js/audio/`    motor, música generativa y efectos
 - `js/platform/` CrazyGames, Poki, itch.io y web, detectados solos

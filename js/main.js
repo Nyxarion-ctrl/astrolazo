@@ -7,7 +7,7 @@ import { on } from './core/events.js';
 import { createLoop } from './core/loop.js';
 import { initInput } from './core/input.js';
 import { save, set, persist } from './core/storage.js';
-import { t } from './core/i18n.js';
+import { t, setLang } from './core/i18n.js';
 import * as snd from './audio/engine.js';
 import { startMusic, setLevel } from './audio/music.js';
 import { SFX } from './audio/sfx.js';
@@ -15,18 +15,18 @@ import { newGame, step, revive, fieldSize, DAILY_FIELD } from './game/sim.js';
 import { stepShip } from './game/ship.js';
 import { applyRun, ensureMissions, take, dayOf, daySeed } from './game/meta.js';
 import { initRenderer, dress, fit, render, watch, isRich, currentKit } from './render/renderer.js';
-import { initFx, stepFx, clearFx } from './render/fx.js';
+import { initFx, stepFx, clearFx, setShake } from './render/fx.js';
 import * as pf from './platform/platform.js';
 import * as ui from './ui/ui.js';
 
 const canvas = document.getElementById('c');
-let g, state = 'menu', daily = false, clock = 0, overAt = 0, cutHint = 0, slow = 0, before = null, busy = false, dying = 0;
+let g, state = 'menu', daily = false, clock = 0, overAt = 0, cutHint = 0, slow = 0, before = null, busy = false, dying = 0, back = 'menu', tip = '';
 const today = () => dayOf(Date.now());
-const buzz = (p) => { try { navigator.vibrate?.(p); } catch { /* no disponible */ } };
+const buzz = (p) => { if (save.buzz) try { navigator.vibrate?.(p); } catch { /* no disponible */ } };
 
 function fresh() {
   if (daily) { const d = today(); g = newGame({ ...DAILY_FIELD, seed: daySeed(d) }); g.daily = d; }
-  else g = newGame({ ...fieldSize(innerWidth / innerHeight, Math.min(innerWidth, innerHeight) < 520), seed: (Math.random() * 2 ** 31) | 0, top: 30 });
+  else g = newGame({ ...fieldSize(innerWidth / innerHeight, Math.min(innerWidth, innerHeight) < 520), seed: (Math.random() * 2 ** 31) | 0, top: 30, ease: save.runs < B.ease.runs });
   clearFx(); fit(g);
 }
 function go(s) {
@@ -74,10 +74,16 @@ const input = initInput(canvas, {
   },
   up() { if (state === 'play') g.hold = false; },
 });
-const open = (k) => () => { sound(); SFX.ui(); ui.openHangar(); ensureMissions(save); go('sheet'); ui.sheet(k); };
+const open = (k) => () => { sound(); SFX.ui(); ui.openHangar(); ensureMissions(save); back = state; go('sheet'); ui.sheet(k); };
+function closeSheet() { SFX.ui(); go(back); }
+// Ajustes: se aplican al momento y se guardan.
+function change(k, v) {
+  set({ [k]: v }); snd.setVolumes(save.music, save.sfx); setShake(save.shake);
+  if (k === 'lang') { setLang(v); ui.relabel(); ui.setSoundIcon(save.audio); }
+  if (k === 'sfx') SFX.ui(); if (k === 'buzz') buzz(40); if (k !== 'music' && k !== 'sfx') ui.sheet('settings');
+}
 ui.initUI({
-  pause: togglePause, menu: toMenu, cont: goOn, share, ships: open('ships'), missions: open('missions'),
-  close() { SFX.ui(); go('menu'); },
+  pause: togglePause, menu: toMenu, cont: goOn, share, ships: open('ships'), missions: open('missions'), settings: open('settings'), change, close: closeSheet,
   daily() { sound(); SFX.ui(); daily = !daily; toMenu(); },
   sound() { set({ audio: (save.audio + 2) % 3 }); snd.setMode(save.audio); sound(); ui.setSoundIcon(save.audio); },
   take(slot, id, btn) {
@@ -88,27 +94,34 @@ ui.initUI({
 });
 // Las ayudas aparecen solo cuando hacen falta y no vuelven tras aprender.
 function hints() {
-  if (cutHint > 0) return 'h_cut';
+  if (cutHint > 0) return tip;
+  // Cada estrella especial se explica la primera vez que aparece.
+  for (const [k, bit] of [['frost', 4], ['double', 8], ['nova', 16]]) if (!(save.taught & bit) && g.stars.some((s) => s.kind === k && s.born >= 1)) { set({ taught: save.taught | bit }); tip = `h_${k}`; cutHint = 4.5; return tip; }
   if (save.taught & 1) return null;
   if (g.chain.length >= 3) return 'h_close';
   return g.ship.star >= 0 ? (g.chain.length < 2 ? 'h_release' : null) : 'h_hold';
 }
 on('link', ({ n }) => SFX.hook(n));
 on('launch', () => SFX.launch());
-on('gnaw', () => { SFX.gnaw(); if (!(save.taught & 2)) { cutHint = 4; set({ taught: save.taught | 2 }); } });
+on('gnaw', () => { SFX.gnaw(); if (!(save.taught & 2)) { tip = 'h_cut'; cutHint = 4; set({ taught: save.taught | 2 }); } });
 on('cut', () => SFX.cut());
 on('hit', () => { SFX.hit(); slow = 0.25; buzz(60); });
 on('close', ({ n }) => { if (!n) { SFX.empty(); return; } SFX.close(n); if (n > 2) slow = 0.18; buzz(20); if (!(save.taught & 1)) set({ taught: save.taught | 1 }); });
+on('event', ({ kind, n }) => { ui.banner(t(`ev_${kind}`, n), kind); if (kind === 'titan') { SFX.titan(); buzz(80); } else SFX.event(); });
+on('special', ({ kind }) => (kind === 'frost' ? SFX.frost() : SFX.fuse()));
+on('nova', () => { SFX.nova(); slow = 0.2; buzz(50); });
+on('life', () => SFX.life());
 on('ad', (v) => { snd.hold(v); if (v) input.drop(); });
 
-ensureMissions(save); snd.setMode(save.audio); ui.setSoundIcon(save.audio);
+if (save.lang) { setLang(save.lang); ui.relabel(); }
+ensureMissions(save); snd.setMode(save.audio); snd.setVolumes(save.music, save.sfx); setShake(save.shake); ui.setSoundIcon(save.audio);
 // Primero se ve el logotipo; después se pintan los sprites.
 await new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 200); });
-initRenderer(canvas, document.getElementById('bg'), document.getElementById('world')); dress(save.ship, save.sky); ui.applySky(save.sky);
+initRenderer(canvas, document.getElementById('bg'), document.getElementById('world'), document.getElementById('near')); dress(save.ship, save.sky); ui.applySky(save.sky);
 initFx(() => g, t); fresh(); ui.lifeIcon(currentKit()); go('menu'); pf.initPlatform();
 let rz = 0;
-addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (state === 'menu' || state === 'sheet') fresh(); else fit(g); }, 120); });
-addEventListener('keydown', (e) => { if ((e.code !== 'Escape' && e.code !== 'KeyP') || e.repeat || busy) return; if (state === 'sheet') go('menu'); else togglePause(); });
+addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (state === 'menu' || (state === 'sheet' && back === 'menu')) fresh(); else fit(g); }, 120); });
+addEventListener('keydown', (e) => { if ((e.code !== 'Escape' && e.code !== 'KeyP') || e.repeat || busy) return; if (state === 'sheet') closeSheet(); else togglePause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') { input.drop(); togglePause(); } });
 addEventListener('blur', () => { if (state === 'play') togglePause(); });
 

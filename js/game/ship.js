@@ -1,6 +1,7 @@
 import { B } from '../config/balance.js';
 import { emit } from '../core/events.js';
 import { link } from './chain.js';
+import { onHook } from './specials.js';
 
 export const shipSpeed = (g) => Math.min(B.ship.speedMax, B.ship.speed + g.t * B.ship.speedRamp);
 
@@ -50,5 +51,5 @@ export function stepShip(g, dt) {
   if (dx * s.vx + dy * s.vy < 0 && d > B.ship.orbit) return;
   s.star = id; s.last = -1; s.rad = Math.max(d, 20); s.a = Math.atan2(dy, dx);
   s.dir = dx * s.vy - dy * s.vx >= 0 ? 1 : -1;
-  link(g, id);
+  link(g, id); onHook(g, id);
 }

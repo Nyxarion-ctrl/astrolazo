@@ -36,9 +36,14 @@ export function plates(c, list, pal, only = 0) {
     if (q.l) { const p = P2(q.l); c.strokeStyle = 'rgba(4,6,16,.7)'; c.lineWidth = q.w || 0.6; c.stroke(p); c.translate(0.25, 0.35 * -m); c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 0.35; c.stroke(p); }
     if (q.lit) { c.save(); c.shadowColor = pal.glow; c.shadowBlur = 6; c.strokeStyle = mix(pal.glow, '#ffffff', 0.4); c.lineWidth = q.w || 0.9; const p = P2(q.lit); c.stroke(p); c.stroke(p); c.restore(); }
     if (q.dots) for (const [x, y] of q.dots) { c.fillStyle = 'rgba(4,6,16,.7)'; c.beginPath(); c.arc(x, y, 0.55, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.arc(x - 0.15, y - 0.2 * m, 0.25, 0, TAU); c.fill(); }
+    if (q.vent) for (const [x, y, w, h, n] of q.vent) { c.fillStyle = 'rgba(4,6,14,.85)'; c.fillRect(x, y, w, h); for (let i = 0; i < n; i++) { c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(x + ((i + 0.25) * w) / n, y + 0.25, (w / n) * 0.35, h - 0.5); } }
+    if (q.haz) for (const [x, y, w, h] of q.haz) { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.fillStyle = pal.trim; c.fillRect(x, y, w, h); c.strokeStyle = 'rgba(6,8,18,.85)'; c.lineWidth = 0.9; c.beginPath(); for (let i = -h; i < w; i += 2.2) { c.moveTo(x + i, y + h); c.lineTo(x + i + h, y); } c.stroke(); c.restore(); }
+    if (q.num) { const [txt, x, y, z] = q.num; c.save(); c.translate(x, y); c.scale(1, m); c.font = `600 ${z}px Jost,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(6,8,18,.7)'; c.fillText(txt, 0, 0); c.restore(); }
     c.restore();
   }
 }
+// Silueta oscurecida de un sprite: el canto que da grosor a las piezas (2.5D).
+export function edgeOf(s, col) { const cv = canvas(s.width, s.height), c = cv.getContext('2d'); c.drawImage(s, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = col; c.fillRect(0, 0, cv.width, cv.height); cv.size = s.size; return cv; }
 // Aro metálico con volumen: varias pasadas concéntricas.
 export function torus(c, r, w, pal, m = 'hull') {
   const b = pal[m];
