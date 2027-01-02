@@ -3,7 +3,7 @@
 import { B } from '../config/balance.js';
 import { skyOf } from '../config/skies.js';
 import { shipOf } from '../config/ships.js';
-import { hookTarget } from '../game/ship.js';
+import { hookTarget, foresee } from '../game/ship.js';
 import { chainPoints } from '../game/chain.js';
 import { titanNeed } from '../game/director.js';
 import { caught } from '../game/geometry.js';
@@ -57,25 +57,19 @@ function text(s, x, y, size, col, dy = 0) {
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // Apuntado: por dónde saldrá la nave si se suelta ahora (con rebotes) y qué estrella alcanza.
 // En vuelo, el objetivo es la estrella a la que puede engancharse.
-const way = Array.from({ length: 24 }, () => ({ x: 0, y: 0, a: 0 })); let wayN = 0;
+const way = Array.from({ length: 30 }, () => ({ x: 0, y: 0, a: 0 })); let wayN = 0, run = 0;
+function mark(x, y, vx, vy) {
+  const l = wayN ? way[wayN - 1] : null; if (!l && ++run < 5) return; // deja libre la proa
+  if (wayN < way.length && (!l || Math.hypot(x - l.x, y - l.y) >= 15)) { const p = way[wayN++]; p.x = x; p.y = y; p.a = Math.atan2(vy, vx); }
+}
 function aimAt(g) {
-  const s = g.ship; wayN = 0;
-  if (s.star < 0) { const id = hookTarget(g); return id < 0 ? null : g.stars[id]; }
-  let x = s.x + s.vx * 24, y = s.y + s.vy * 24, vx = s.vx, vy = s.vy;
-  for (let i = 0; i < 20; i++) {
-    x += vx * 16; y += vy * 16;
-    if (x < 0 || x > g.w) { vx = -vx; x = Math.max(0, Math.min(g.w, x)); }
-    if (y < 0 || y > g.h) { vy = -vy; y = Math.max(0, Math.min(g.h, y)); }
-    const p = way[wayN++]; p.x = x; p.y = y; p.a = Math.atan2(vy, vx);
-    if (i > 1) { const h = g.stars.find((o) => o.id !== s.star && o.born >= 1 && Math.hypot(o.x - x, o.y - y) < O + 14); if (h) return h; }
-  }
-  return null;
+  wayN = run = 0; const id = g.ship.star < 0 ? hookTarget(g) : foresee(g, 1.5, mark); return id < 0 ? null : g.stars[id];
 }
 function drawAim(target, a, dt) {
   const M = sKit.mark, flow = (now * 3.2) % 1;
   for (let i = 0; i < wayN - 1; i++) { const p = way[i], q = way[i + 1], u = (i + flow) / wayN; if (Math.abs(wrap(p.a - q.a)) > 0.1) continue; c.globalAlpha = a * (target ? 0.95 : 0.6) * Math.min(1, u * 5) * (1 - u * 0.55); const z = 1.35 - u * 0.5; put(M, p.x + (q.x - p.x) * flow, p.y + (q.y - p.y) * flow, p.a, z); }
   sightA += ((target ? 1 : 0) - sightA) * Math.min(1, dt * 14);
-  if (target) { const j = sightA < 0.25 ? 1 : Math.min(1, dt * 20); sightX += (target.x - sightX) * j; sightY += (target.y - sightY) * j; }
+  if (target) { if (Math.hypot(target.x - sightX, target.y - sightY) > 4) sightA = Math.min(sightA, 0.3); sightX = target.x; sightY = target.y; } // salta de estrella a estrella, nunca marca el vacío
   if (sightA > 0.03) { c.globalAlpha = a * sightA; put(sKit.sight, sightX, sightY, now * 0.9, (1.75 - 0.75 * sightA) * (1 + 0.04 * Math.sin(now * 8))); }
   c.globalAlpha = 1;
 }
@@ -89,6 +83,15 @@ function drawTrail(s) {
     c.globalAlpha = 0.22 * u; c.lineWidth = 3 + 11 * u; c.stroke(); c.globalAlpha = 0.6 * u; c.lineWidth = 0.6 + 2.6 * u; c.stroke();
   }
   c.globalAlpha = 1;
+}
+let icon = false;
+// Dibuja un elemento del juego suelto, para la guía y las tarjetas.
+export function paintIcon(cv, kind, size) {
+  const d = Math.min(2, devicePixelRatio || 1), C = c, T = foeT, N = now; cv.width = cv.height = size * d; c = cv.getContext('2d'); icon = true; foeT = now = 1.3; c.translate(cv.width / 2, cv.height / 2);
+  const star = { star: 1, lit: 1, frost: 1, double: 1, nova: 1 }[kind], k = (size * d) / (star ? 62 : kind === 'titan' ? 128 : 58); c.scale(k, k);
+  if (star) { const sp = wKit.special[kind]; drawSun(c, sp ? sp.sun : kind === 'lit' ? wKit.litSun : wKit.suns[0], 1.3, 1.1); if (sp) c.drawImage(sp.mark, -21, -21, 42, 42); }
+  else { const e = { kind, x: 0, y: 0, vx: 1, vy: -0.5, id: 2, r: 12, gnaw: 0, warn: 0 }; if (kind === 'titan') looks.set(e, -0.5); drawFoe(e); }
+  c = C; icon = false; foeT = T; now = N;
 }
 function drawTitan(e, z) {
   const T = wKit.titan, s = g0.ship; c.save(); c.translate(e.x, e.y); c.scale(z * 1.12, z * 1.12);
@@ -105,6 +108,7 @@ function drawTitan(e, z) {
   c.save(); c.translate(Math.sin(look) * 5, Math.cos(look) * 5); draw(true); c.restore(); draw(false);
   c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.65 + 0.35 * Math.sin(foeT * 4); c.drawImage(T.eyes, -50, -50, 100, 100); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   c.rotate(-look); if (rot) c.rotate(TAU / 4);
+  if (icon) { c.restore(); return; }
   // Marcas: cuántas estrellas hacen falta y cuántas llevas
   const need = titanNeed(g0), have = Math.min(need, g0.chain.length);
   for (let i = 0; i < need; i++) { const a = -TAU / 4 + (i - (need - 1) / 2) * 0.3, x = Math.cos(a) * 62, y = Math.sin(a) * 62; c.beginPath(); c.arc(x, y, 5, 0, TAU); c.fillStyle = i < have ? sky.lit : 'rgba(5,8,20,.85)'; c.fill(); c.strokeStyle = i < have ? '#ffffff' : sky.dim; c.lineWidth = 1.5; c.stroke(); }
@@ -200,14 +204,14 @@ export function render(g, { aim, clock, menu, dt = 0.016 }) {
   const target = aim ? aimAt(g) : null;
   if (aim && show > 0.3 && !g.over) drawAim(target, show, dt);
   let n = 0;
-  for (const e of g.enemies) { const m = can && e.warn <= 0 && (e.kind !== 'titan' || pts.length >= titanNeed(g)) && caught(e.x, e.y, e.r, pts); if (m) n += e.kind === 'titan' ? B.enemy.titan.worth : 1; drawEnemy(e, dt, m); }
+  if (!menu) for (const e of g.enemies) { const m = can && e.warn <= 0 && (e.kind !== 'titan' || pts.length >= titanNeed(g)) && caught(e.x, e.y, e.r, pts); if (m) n += e.kind === 'titan' ? B.enemy.titan.worth : 1; drawEnemy(e, dt, m); }
   if (!g.over) {
     c.globalCompositeOperation = 'lighter'; drawTrail(s); c.globalAlpha = 0.45; c.drawImage(sKit.halo, s.x - 40, s.y - 40, 80, 80); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     bank += ((s.star >= 0 ? s.dir : 0) - bank) * Math.min(1, dt * 9); thrust += ((s.star >= 0 ? 0.45 : 1) - thrust) * Math.min(1, dt * 10);
     // La torreta busca el objetivo; sin él, mira al frente.
     const head = Math.atan2(s.vy, s.vx), want = target ? wrap(Math.atan2(target.y - s.y, target.x - s.x) - head) : 0; gunA = wrap(gunA + wrap(want - gunA) * Math.min(1, dt * 13));
     c.save(); c.translate(s.x, s.y); c.rotate(head); c.scale(SHIP, SHIP); drawKit(c, sKit, now, thrust, bank, gunA, head + (rot ? -TAU / 4 : 0)); c.restore();
-    if (s.inv > 0) { c.globalAlpha = Math.min(1, s.inv * 2) * (0.75 + 0.25 * Math.sin(now * 22)); put(wKit.shield, s.x, s.y, now * 0.8, 1.2); c.globalAlpha = 1; }
+    if (s.inv > 0 && !menu) { c.globalAlpha = Math.min(1, s.inv * 2) * (0.75 + 0.25 * Math.sin(now * 22)); put(wKit.shield, s.x, s.y, now * 0.8, 1.2); c.globalAlpha = 1; }
   }
   drawOver(c, wKit, drawFoe, text);
   if (n && aim) { const x = pts.reduce((a, p) => a + p.x, 0) / pts.length, y = pts.reduce((a, p) => a + p.y, 0) / pts.length; text(String(B.score.base * n * n * (pts.some((p) => p.kind === 'double') ? 2 : 1)), x, y, Math.min(50, 24 + n * 3), sky.lit); }

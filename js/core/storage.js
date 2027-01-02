@@ -2,7 +2,7 @@
 // Las partidas guardadas de versiones anteriores se conservan: solo se suman campos.
 const KEY = 'astrolazo.v1', OLD_KEY = 'constelacion.v1'; // nombre anterior del juego: su progreso se conserva
 const DEF = {
-  best: 0, big: 0, runs: 0, time: 0, taught: 0, audio: 2, lang: '', music: 1, sfx: 1, buzz: true, shake: true,
+  best: 0, big: 0, runs: 0, time: 0, taught: 0, cards: [], audio: 2, lang: '', music: 1, sfx: 1, buzz: true, shake: true,
   light: 0, ship: 'needle', sky: 'night', own: ['needle', 'night'],
   missions: null, levels: {}, daily: { day: 0, best: 0, last: 0, streak: 0 },
 };

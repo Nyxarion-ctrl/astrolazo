@@ -7,6 +7,7 @@ import { SKIES, skyOf } from '../config/skies.js';
 import { shipKit, drawKit } from '../render/sprites.js';
 import { paintSky, paintWorld } from '../render/space.js';
 import { canvas } from '../render/paint.js';
+import { paintIcon } from '../render/renderer.js';
 import { rgba } from '../render/color.js';
 import { I } from './icons.js';
 const $ = (id) => document.getElementById(id), TAU = Math.PI * 2;
@@ -19,7 +20,7 @@ let H = null;
 
 export function initUI(h) {
   H = h; relabel();
-  for (const [id, k] of Object.entries({ bPause: 'pause', bSound: 'sound', bGear: 'settings', nShips: 'ships', nMiss: 'missions', nDaily: 'daily', sClose: 'close', oMenu: 'menu', pMenu: 'menu', oCont: 'cont', oShare: 'share' })) click(id, h[k]);
+  for (const [id, k] of Object.entries({ bPause: 'pause', bSound: 'sound', bGear: 'settings', bHelp: 'guide', nShips: 'ships', nMiss: 'missions', nDaily: 'daily', sClose: 'close', oMenu: 'menu', pMenu: 'menu', oCont: 'cont', oShare: 'share' })) click(id, h[k]);
 }
 // Textos fijos. Se llama también al cambiar de idioma.
 export function relabel() {
@@ -28,6 +29,7 @@ export function relabel() {
   label('nShips', I.ship, 'hangar'); label('nDaily', I.cal, 'daily'); label('nMiss', I.list, 'missions');
   label('oMenu', I.home, 'menu'); label('pMenu', I.home, 'menu'); label('oShare', I.copy, 'share');
   $('sClose').innerHTML = I.x; $('sClose').setAttribute('aria-label', t('close')); $('bPause').setAttribute('aria-label', t('pause'));
+  $('bHelp').innerHTML = I.help; $('bHelp').setAttribute('aria-label', t('guide')); $('bHelp').title = t('guide'); $('cGo').textContent = t('got'); $('cNew').textContent = t('newstar');
   $('bGear').innerHTML = I.gear; $('bGear').setAttribute('aria-label', t('settings')); $('bGear').title = t('settings');
 }
 export function applySky(id) {
@@ -39,9 +41,9 @@ export function applySky(id) {
 export function setSoundIcon(m) { $('bSound').innerHTML = I[`snd${m}`]; $('bSound').setAttribute('aria-label', t(`snd${m}`)); $('bSound').title = t(`snd${m}`); }
 export function show(state, daily) {
   document.body.dataset.state = state;
-  for (const id of ['menu', 'over', 'pause', 'sheet']) $(id).hidden = id !== state;
-  const inRun = state === 'play' || state === 'pause';
-  $('bPause').hidden = !inRun; $('bGear').hidden = state !== 'menu' && state !== 'pause'; $('bPause').innerHTML = state === 'pause' ? I.play : I.pause;
+  for (const id of ['menu', 'over', 'pause', 'card', 'sheet']) $(id).hidden = id !== state;
+  const inRun = state === 'play' || state === 'pause' || state === 'card';
+  $('bPause').hidden = !inRun; $('bGear').hidden = $('bHelp').hidden = state !== 'menu' && state !== 'pause'; $('bPause').innerHTML = state === 'pause' ? I.play : I.pause;
   $('score').style.visibility = inRun ? '' : 'hidden'; $('lives').style.display = inRun ? '' : 'none'; $('light').style.display = inRun ? 'none' : '';
   $('light').innerHTML = I.light; $('light').append(save.light); $('light').setAttribute('aria-label', `${t('light')}: ${save.light}`);
   if (state !== 'sheet') hero = null;
@@ -114,6 +116,14 @@ function hangar() {
     else { paintSky(cv, x, w, h, D(), 'hero'); const p = el('canvas', 'planet'); stage.insertBefore(p, info); paintWorld(p, x, Math.min(w, h * 1.3) * D(), 'heroW'); }
   });
 }
+// Guía: pasos, estrellas y enemigos con su propio dibujo del juego.
+function guide() {
+  const b = $('sBody'), list = (k, ids) => { b.append(el('h3', '', t(k))); const u = el('ul', 'guide'); for (const id of ids) { const li = el('li'), cv = el('canvas'), d = el('div'); d.append(el('strong', '', t(`n_${id}`)), el('p', '', t(`d_${id}`))); li.append(cv, d); u.append(li); paintIcon(cv, id, 64); } b.append(u); };
+  b.textContent = ''; b.append(el('h3', '', t('g_how'))); const o = el('ol', 'steps'); for (const k of ['g1', 'g2', 'g3', 'g4']) o.append(el('li', '', t(k))); b.append(o);
+  list('g_stars', ['star', 'lit', 'frost', 'double', 'nova']); list('g_foes', ['drift', 'hunter', 'cutter', 'titan']); b.scrollTop = 0;
+}
+// Tarjeta que presenta una estrella especial la primera vez que aparece.
+export function card(kind) { paintIcon($('cArt'), kind, 150); $('cName').textContent = t(`n_${kind}`); $('cText').textContent = t(`d_${kind}`); }
 const NAMES = { es: 'Español', en: 'English', pt: 'Português', ja: '日本語' };
 function settings() {
   const b = $('sBody'), row = (k, e) => { const d = el('div', 'set'); d.append(el('span', '', t(k)), e); return d; };
@@ -127,6 +137,7 @@ export function banner(text, kind = '') { const e = $('banner'); e.textContent =
 export function sheet(kind) {
   $('sLight').innerHTML = I.light; $('sLight').append(save.light); $('sTitle').textContent = t(kind === 'ships' ? 'hangar' : kind); hero = null;
   if (kind === 'settings') { settings(); return; }
+  if (kind === 'guide') { guide(); return; }
   if (kind === 'ships') { hangar(); return; }
   $('sBody').innerHTML = `<ul class="miss">${save.missions.map((m) => missionRow(m)).join('')}</ul><dl class="stats">${[[t('best'), save.best], [t('big'), save.big], [t('runs'), save.runs], [t('avg'), time(save.time / Math.max(1, save.runs))]].map(([a, v]) => `<div><dt>${a}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 }

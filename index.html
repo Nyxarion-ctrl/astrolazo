@@ -18,7 +18,7 @@
 <header id="hud">
   <div id="left"><div id="lives" role="img"></div><div id="light"></div></div>
   <div id="score">0</div>
-  <div id="btns"><button id="bGear" type="button"></button><button id="bSound" type="button"></button><button id="bPause" type="button"></button></div>
+  <div id="btns"><button id="bHelp" type="button"></button><button id="bGear" type="button"></button><button id="bSound" type="button"></button><button id="bPause" type="button"></button></div>
 </header>
 <div id="hint" aria-live="polite"></div>
 <div id="banner" aria-live="polite"></div>
@@ -35,6 +35,7 @@
   <div class="row"><button id="oCont" type="button"></button><button id="oShare" type="button"></button><button id="oMenu" type="button"></button></div>
 </section>
 <section id="pause" class="panel" hidden><h2 id="pTitle"></h2><b id="resume"></b><div class="row"><button id="pMenu" type="button"></button></div></section>
+<section id="card" class="panel" hidden role="dialog"><small id="cNew"></small><canvas id="cArt"></canvas><strong id="cName"></strong><p id="cText"></p><b id="cGo"></b></section>
 <section id="sheet" hidden role="dialog"><div class="head"><h2 id="sTitle"></h2><span id="sLight"></span><button id="sClose" type="button"></button></div><div id="sBody"></div></section>
 <script type="module" src="js/main.js"></script>
 </body>

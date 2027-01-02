@@ -13,6 +13,7 @@ import { startMusic, setLevel } from './audio/music.js';
 import { SFX } from './audio/sfx.js';
 import { newGame, step, revive, fieldSize, DAILY_FIELD } from './game/sim.js';
 import { stepShip } from './game/ship.js';
+import { poolFor } from './game/specials.js';
 import { applyRun, ensureMissions, take, dayOf, daySeed } from './game/meta.js';
 import { initRenderer, dress, fit, render, watch, isRich, currentKit } from './render/renderer.js';
 import { initFx, stepFx, clearFx, setShake } from './render/fx.js';
@@ -26,13 +27,13 @@ const buzz = (p) => { if (save.buzz) try { navigator.vibrate?.(p); } catch { /* 
 
 function fresh() {
   if (daily) { const d = today(); g = newGame({ ...DAILY_FIELD, seed: daySeed(d) }); g.daily = d; }
-  else g = newGame({ ...fieldSize(innerWidth / innerHeight, Math.min(innerWidth, innerHeight) < 520), seed: (Math.random() * 2 ** 31) | 0, top: 30, ease: save.runs < B.ease.runs });
+  else g = newGame({ ...fieldSize(innerWidth / innerHeight, Math.min(innerWidth, innerHeight) < 520), seed: (Math.random() * 2 ** 31) | 0, top: 30, ease: save.runs < B.ease.runs, pool: poolFor(save.runs, save.cards) });
   clearFx(); fit(g);
 }
 function go(s) {
   state = s; if (s !== 'play') ui.hint(null);
   const d = save.daily; ui.show(s, daily && { best: d.day === today() ? d.best : 0, streak: d.last >= today() - 1 ? d.streak : 0 });
-  pf.gameplay(s === 'play'); snd.muffle(s === 'pause' || s === 'over'); if (s !== 'play') setLevel(0);
+  pf.gameplay(s === 'play'); snd.muffle(s === 'pause' || s === 'over' || s === 'card'); if (s !== 'play') setLevel(0);
 }
 function begin() { cutHint = slow = dying = 0; g.hold = true; go('play'); ui.hud(g.score, g.lives); }
 function toMenu() { if (busy) return; fresh(); go('menu'); }
@@ -46,6 +47,12 @@ function finish() {
   if (r.isNew && g.score) pf.happy();
   const cont = g.revived || g.daily ? '' : pf.canReward() ? 'ad' : before.light >= B.revive.cost ? 'light' : '';
   ui.results(g, r, { daily: !!g.daily, cont }); overAt = clock; go('over');
+}
+// La primera vez que aparece una estrella especial, el juego se detiene y la explica.
+function introduce() {
+  if (g.ship.star < 0) return; // nunca en pleno vuelo
+  const s = g.stars.find((x) => x.kind && x.born >= 1 && !save.cards.includes(x.kind)); if (!s) return;
+  set({ cards: [...save.cards, s.kind] }); ui.card(s.kind); overAt = clock; go('card'); SFX.event();
 }
 async function retry() {
   if (busy || clock - overAt < 0.45) return;
@@ -70,7 +77,7 @@ function sound() { snd.unlock(); startMusic(!isRich()); }
 const input = initInput(canvas, {
   down() {
     sound(); if (busy) return;
-    if (state === 'menu') begin(); else if (state === 'over') retry(); else if (state === 'pause') { go('play'); g.hold = true; } else if (state === 'play') g.hold = true;
+    if (state === 'menu') begin(); else if (state === 'over') retry(); else if (state === 'pause' || (state === 'card' && clock - overAt > 0.5)) { go('play'); g.hold = true; } else if (state === 'play') g.hold = true;
   },
   up() { if (state === 'play') g.hold = false; },
 });
@@ -83,7 +90,7 @@ function change(k, v) {
   if (k === 'sfx') SFX.ui(); if (k === 'buzz') buzz(40); if (k !== 'music' && k !== 'sfx') ui.sheet('settings');
 }
 ui.initUI({
-  pause: togglePause, menu: toMenu, cont: goOn, share, ships: open('ships'), missions: open('missions'), settings: open('settings'), change, close: closeSheet,
+  pause: togglePause, menu: toMenu, cont: goOn, share, ships: open('ships'), missions: open('missions'), settings: open('settings'), guide: open('guide'), change, close: closeSheet,
   daily() { sound(); SFX.ui(); daily = !daily; toMenu(); },
   sound() { set({ audio: (save.audio + 2) % 3 }); snd.setMode(save.audio); sound(); ui.setSoundIcon(save.audio); },
   take(slot, id, btn) {
@@ -95,8 +102,6 @@ ui.initUI({
 // Las ayudas aparecen solo cuando hacen falta y no vuelven tras aprender.
 function hints() {
   if (cutHint > 0) return tip;
-  // Cada estrella especial se explica la primera vez que aparece.
-  for (const [k, bit] of [['frost', 4], ['double', 8], ['nova', 16]]) if (!(save.taught & bit) && g.stars.some((s) => s.kind === k && s.born >= 1)) { set({ taught: save.taught | bit }); tip = `h_${k}`; cutHint = 4.5; return tip; }
   if (save.taught & 1) return null;
   if (g.chain.length >= 3) return 'h_close';
   return g.ship.star >= 0 ? (g.chain.length < 2 ? 'h_release' : null) : 'h_hold';
@@ -134,12 +139,13 @@ createLoop({
     if (cutHint > 0) cutHint -= dt;
     if (g.over) { if ((dying += dt) > 0.32) finish(); return; } // se ve la explosión antes del resultado
     step(g, dt);
+    introduce();
   },
   render(dt) {
     clock += dt; if (state === 'sheet') { ui.animate(clock); return; }
     stepFx(dt, g.w, g.h);
     if (state === 'play') { ui.hud(g.score, g.lives); ui.hint(hints()); setLevel(Math.min(3, (g.t > 8) + (g.chain.length >= 3) + (g.chain.length >= 5 || g.t > 60))); watch(dt, g); }
-    render(g, { aim: state === 'menu' || state === 'play' || state === 'pause', clock, dt, menu: state === 'menu' });
+    render(g, { aim: state === 'menu' || state === 'play' || state === 'pause' || state === 'card', clock, dt, menu: state === 'menu' });
   },
 }).start();
 if (new URLSearchParams(location.search).has('debug')) window.__c = { get g() { return g; }, get state() { return state; }, save, begin, render, finish, wear, tick: (s) => { for (let i = 0; i < s / B.step; i++) step(g, B.step); } };

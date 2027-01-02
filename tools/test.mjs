@@ -6,7 +6,10 @@ import { newGame, step, fieldSize } from '../js/game/sim.js';
 import { link, cut } from '../js/game/chain.js';
 import { inside, caught } from '../js/game/geometry.js';
 import { applyRun, ensureMissions, take, dayOf, daySeed } from '../js/game/meta.js';
-import { onHook, stepSpecials } from '../js/game/specials.js';
+import { onHook, stepSpecials, poolFor, KINDS } from '../js/game/specials.js';
+import { foresee } from '../js/game/ship.js';
+import { relocate } from '../js/game/stars.js';
+import { pressure } from '../js/game/director.js';
 import { revive, DAILY_FIELD } from '../js/game/sim.js';
 import { SHIPS } from '../js/config/ships.js';
 import { SKIES } from '../js/config/skies.js';
@@ -47,4 +50,11 @@ ok('nova: barre, corta el hilo y solo daña de cerca', () => { for (const near o
 ok('titán: resiste figuras chicas y cae con las grandes', () => { const g = mk(), P = [[200, 100], [600, 100], [700, 350], [450, 600], [150, 400]]; const T = () => ({ ...foe(420, 320), kind: 'titan', r: 30 }); P.forEach(([x, y], i) => Object.assign(g.stars[i], { x, y })); g.enemies = [T()]; g.chain = [0, 1, 3]; link(g, 0); assert.equal(g.enemies.length, 1); P.forEach(([x, y], i) => Object.assign(g.stars[i], { x, y, kind: '' })); g.enemies = [T()]; g.chain = [0, 1, 2, 3, 4]; link(g, 0); assert.equal(g.enemies.length, 0); assert.equal(g.caps.titan, 1); });
 ok('atrapar cinco devuelve una vida, sin pasar del máximo', () => { const g = mk(); for (const L of [1, 3]) { Object.assign(g.stars[0], { x: 200, y: 200 }); Object.assign(g.stars[1], { x: 600, y: 200 }); Object.assign(g.stars[2], { x: 200, y: 600 }); g.lives = L; g.chain = [0, 1, 2]; g.enemies = [0, 1, 2, 3, 4].map((i) => foe(240 + i * 20, 240)); link(g, 0); assert.equal(g.lives, Math.min(3, L + 1)); } });
 ok('la lluvia se va y los eventos no desbordan el campo', () => { for (let s = 0; s < 12; s++) { const g = mk(s + 40); g.lives = 1e6; let m = 0; for (let i = 0; i < 24000; i++) { g.hold = i % 140 < 100; step(g, B.step); m = Math.max(m, g.enemies.length); } assert(m < 60, `${m}`); assert(!g.enemies.some((e) => e.out)); } });
+ok('la mira acierta: predice la misma estrella que el vuelo real (600 lanzamientos)', () => {
+  let same = 0, all = 0; for (let s = 0; s < 150; s++) { const g = newGame({ ...fieldSize(s % 2 ? 0.46 : 1.78, !!(s % 2)), seed: s, top: 30 }); g.enemies = []; g.spawn = g.nextEvent = g.nextTitan = 1e9; g.ship.inv = 1e9;
+    for (let k = 0; k < 4; k++) { for (let i = 0; i < 40 + ((s * 37 + k * 61) % 160); i++) { g.hold = true; step(g, B.step); } if (g.ship.star < 0) continue; const want = foresee(g, 2.5, () => {}); g.hold = false; step(g, B.step); for (let i = 0; i < 300 && g.ship.star < 0; i++) { g.hold = true; step(g, B.step); } all++; if (want === g.ship.star) same++; } }
+  console.log('   aciertos', same, 'de', all); assert(same / all > 0.995); });
+ok('especiales: ninguna al empezar y luego de una en una', () => { assert.deepEqual(poolFor(0, []), []); assert.deepEqual(poolFor(3, []), ['frost']); assert.deepEqual(poolFor(9, ['frost']), ['frost', 'double']); assert.deepEqual(poolFor(9, ['frost', 'double', 'nova']), KINDS); for (let s = 0; s < 20; s++) { const g = newGame({ w: 1280, h: 720, seed: s, pool: [] }); g.t = 50; for (let i = 0; i < 40; i++) relocate(g, g.stars[1]); assert(g.stars.every((x) => !x.kind)); } });
+ok('fases: siempre más amenaza y sin techo de presión', () => { for (let i = 1; i < B.phases.length; i++) { const a = B.phases[i - 1], b = B.phases[i]; assert(b.at > a.at && b.hunter + b.cutter > a.hunter + a.cutter); } assert.equal(pressure(170), 0); assert(pressure(400) > pressure(300) && pressure(1200) > pressure(400)); });
+ok('las rocas olvidadas se marchan', () => { const g = mk(3); g.enemies = [{ ...foe(640, 30), vx: 0.7, vy: 0.7 }]; g.spawn = g.nextEvent = g.nextTitan = 1e9; g.ship.inv = 1e9; for (let i = 0; i < 120 * 75; i++) step(g, B.step); assert.equal(g.enemies.length, 0); });
 console.log(n, 'pruebas correctas');

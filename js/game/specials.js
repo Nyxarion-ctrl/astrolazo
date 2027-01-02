@@ -7,9 +7,17 @@ import { emit } from '../core/events.js';
 import { relocate } from './stars.js';
 
 const S = B.special;
+export const KINDS = ['frost', 'double', 'nova'];
+// Qué estrellas pueden salir: ninguna en las primeras partidas; luego las ya conocidas y una nueva.
+export function poolFor(runs, known) {
+  if (runs < S.afterRuns) return [];
+  const next = KINDS.find((k) => !known.includes(k));
+  return KINDS.filter((k) => known.includes(k) || k === next);
+}
 export function roll(g) {
   if (g.t < S.from || g.stars.filter((s) => s.kind).length >= S.max || rand(g) > S.chance) return '';
-  const k = rand(g); return k < 0.36 ? 'frost' : k < 0.7 ? 'double' : 'nova';
+  if (!g.pool.length) return '';
+  return g.pool[Math.min(g.pool.length - 1, Math.floor(rand(g) * g.pool.length))];
 }
 export function onHook(g, id) {
   const st = g.stars[id];

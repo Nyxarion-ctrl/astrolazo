@@ -41,7 +41,7 @@ const PLAYERS = {
       if (held !== s.star) { held = s.star; rel = -1; }
       if (rel < 0) {
         let best = -1e9, bw = 0;
-        const rev = (2 * Math.PI * B.ship.orbit) / 330;
+        const rev = (2 * Math.PI * B.ship.orbit) / B.ship.speed;
         for (let i = 1; i <= 16; i++) {
           const w = (i / 16) * rev, o = look(g, w);
           let v = -o.t * 6 - (o.hit ? 400 : 0) - (o.hooked ? 0 : 60);

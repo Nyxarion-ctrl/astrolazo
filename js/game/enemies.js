@@ -3,7 +3,7 @@ import { rand, range } from '../core/rng.js';
 import { emit } from '../core/events.js';
 import { distSeg } from './geometry.js';
 import { cut } from './chain.js';
-import { makeEnemy } from './director.js';
+import { makeEnemy, warmth, phaseAt, pressure } from './director.js';
 
 const E = B.enemy;
 export const capAt = (t) => Math.min(E.capMax, E.cap + t * E.capRamp);
@@ -20,7 +20,7 @@ function spawn(g) {
   }
   const p = rand(g), cutters = g.enemies.filter((e) => e.kind === 'cutter').length;
   const late = g.ease ? B.ease.delay : 0;
-  const kind = g.t > E.cutter.from + late && p < 0.2 && cutters < 3 ? 'cutter' : g.t > E.hunter.from + late && p < 0.55 ? 'hunter' : 'drift';
+  const f = phaseAt(g.t), kind = g.t > E.cutter.from + late && p < f.cutter && cutters < f.cutters ? 'cutter' : g.t > E.hunter.from + late && p < f.cutter + f.hunter ? 'hunter' : 'drift';
   const a = Math.atan2(g.h / 2 - y, g.w / 2 - x) + range(g, -0.9, 0.9);
   makeEnemy(g, kind, x, y, a);
 }
@@ -35,10 +35,10 @@ function nearestSeg(g, x, y) {
 }
 export function stepEnemies(g, dt) {
   if (!(g.calm > 0)) g.spawn -= dt;
-  if (g.spawn <= 0) { g.spawn += (everyAt(g.t) / g.den) * (g.ease ? B.ease.every : 1); if (g.enemies.length < capAt(g.t) * g.den) spawn(g); }
+  if (g.spawn <= 0) { g.spawn += (everyAt(g.t) / g.den) * (g.ease ? B.ease.every : 1) / warmth(g); if (g.enemies.length < capAt(g.t) * g.den) spawn(g); }
   const s = g.ship, L = g.enemies;
   let cutAt = -1, gone = false;
-  const pace = (g.calm > 0 ? B.director.calmSpeed : 1) * (g.ease ? B.ease.k : 1) * g.room;
+  const pace = (g.calm > 0 ? B.director.calmSpeed : 1) * (g.ease ? B.ease.k : 1) * g.room * warmth(g) * (1 + pressure(g.t) * B.late.pace);
   if (!(g.freeze > 0)) for (let i = 0; i < L.length; i++) {
     const e = L[i];
     if (e.warn > 0) {
@@ -47,6 +47,7 @@ export function stepEnemies(g, dt) {
       if (e.warn <= 0 && Math.hypot(e.x - s.x, e.y - s.y) < E.warnClear) e.warn = 0.05;
       continue;
     }
+    if (e.kind === 'drift' && !e.pass && (e.age = (e.age || 0) + dt) > B.rockLife) { e.pass = true; e.k = 1.5; } // se marcha: deja sitio a lo nuevo
     let v = E[e.kind].speed;
     if (e.kind === 'titan') {
       const d = Math.hypot(s.x - e.x, s.y - e.y) || 1, k = Math.min(1, dt * 0.9); e.vx += ((s.x - e.x) / d - e.vx) * k; e.vy += ((s.y - e.y) / d - e.vy) * k;

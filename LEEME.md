@@ -4,6 +4,7 @@ En tu PC necesita servidor (`python3 -m http.server` en esta carpeta); no abre c
 
 - `js/config/`   números, naves, cielos, misiones, textos (4 idiomas), publicación
 - `js/game/`     reglas y progreso (`director` = apertura, eventos y titán · `specials` = estrellas especiales), sin DOM (es lo que ejecutan las pruebas)
+- Dificultad: las fases, el inicio suave y la presión final se ajustan en `js/config/balance.js` (`phases`, `warm`, `late`, `special`)
 - `js/render/`   pintores (paint, shipart, enemyart, starart, space), taller de sprites, partida y efectos.
   Estilo: ilustración 2D con profundidad (contorno, tonos, canto oscuro y capas a distinta velocidad).
   Todo lo detallado se pinta una vez al cargar; en partida solo se copian imágenes

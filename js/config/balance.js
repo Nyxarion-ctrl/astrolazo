@@ -11,7 +11,7 @@ export const B = {
   },
   ship: {
     r: 10,
-    speed: 330, speedMax: 430, speedRamp: 1.0, // sube 1 unidad por segundo de partida
+    speed: 270, speedMax: 430, speedRamp: 1.35, // empieza en 1,7 s por vuelta y llega al máximo a los 2 min
     hook: 165,              // alcance del enganche
     orbit: 72,              // radio de giro
     ease: 9,                // qué tan rápido se ajusta al radio de giro
@@ -31,10 +31,23 @@ export const B = {
     cutter: { r: 11, speed: 88, from: 22, gnaw: 1.3 },
     titan:  { r: 30, speed: 30, need: 5, worth: 6 }, // estrellas que hacen falta y enemigos que vale
   },
+  // Mezcla de enemigos por fase (desde qué segundo). Cada fase cambia rocas por amenazas.
+  phases: [
+    { at: 0,   hunter: 0.35, cutter: 0.12, cutters: 2 },
+    { at: 45,  hunter: 0.38, cutter: 0.16, cutters: 3 },
+    { at: 90,  hunter: 0.42, cutter: 0.2,  cutters: 3 },
+    { at: 135, hunter: 0.46, cutter: 0.23, cutters: 4 },
+    { at: 180, hunter: 0.5,  cutter: 0.26, cutters: 4 },
+  ],
+  rockLife: 30,             // una roca que nadie atrapa se marcha tras estos segundos
+  // Arranque suave: velocidad y ritmo suben hasta lo normal. En campo chico, desde más abajo
+  warm: { time: 35, pc: 0.88, small: 0.68 },
+  // Pasados los 3 minutos no hay más enemigos, pero sí más rápidos y eventos mayores, sin tope fijo
+  late: { from: 180, pace: 0.17, doubling: 60, everyMin: 23 },
   // Primeras partidas: enemigos más espaciados y los peligrosos llegan después
   ease: { runs: 4, every: 1.55, delay: 14, k: 0.8 },
   director: { opening: 4, first: 30, every: 33, rain: 11, rainSpeed: 2.7, rainGap: 0.28, swarm: 7, calm: 7, calmSpeed: 0.5, titanFirst: 72, titanEvery: 65 },
-  special: { from: 16, chance: 0.34, max: 2, freeze: 2.6, fuse: 3, blast: 175, hurt: 100 },
+  special: { afterRuns: 3, from: 16, chance: 0.34, max: 2, freeze: 2.6, fuse: 3, blast: 175, hurt: 100 },
   heal: 5,                  // atrapar tantos de una vez devuelve una vida
   score: { base: 10 },      // puntos = base × atrapados²
   revive: { cost: 40 },     // luz para continuar una partida (una vez)

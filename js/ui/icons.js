@@ -1,5 +1,6 @@
 const s = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const I = {
+  help: s('<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 115 .200c0 1.800-2.500 1.900-2.500 3.800M12 16.800v.100"/>'),
   gear: s('<path d="M5 7h8M17 7h2M5 12h2M11 12h8M5 17h6M15 17h4"/><circle class="f" cx="15" cy="7" r="2"/><circle class="f" cx="9" cy="12" r="2"/><circle class="f" cx="13" cy="17" r="2"/>'),
   pause: s('<path d="M8 5v14M16 5v14"/>'), play: s('<path d="M8 5l11 7-11 7z"/>'), x: s('<path d="M6 6l12 12M18 6L6 18"/>'),
   snd2: s('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
